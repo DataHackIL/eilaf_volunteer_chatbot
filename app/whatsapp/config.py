@@ -34,6 +34,41 @@ APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "")
 # the boot check can still tell whether the token works, just not for how long.
 APP_ID = os.environ.get("WHATSAPP_APP_ID", "")
 
+# --- channels ----------------------------------------------------------------
+# Which front-ends this instance serves, comma-separated. All of them drive the
+# same conversation state machine (``conversation.handle_message``); they differ
+# only in how a message arrives and how a reply is delivered.
+#
+#   meta     WhatsApp Cloud API (webhook at /webhook). The original channel, and
+#            the default so an existing deployment behaves exactly as before.
+#   twilio   WhatsApp through Twilio (webhook at /twilio/webhook).
+#   web      A chat page in the browser (/chat), for testing the product with
+#            the team before any WhatsApp number exists.
+#
+# Only a channel that is listed is checked at boot, so a web-only test instance
+# needs no Meta credentials at all.
+KNOWN_CHANNELS = ("meta", "twilio", "web")
+CHANNELS = frozenset(
+    c.strip() for c in os.environ.get("EILAF_CHANNELS", "meta").lower().split(",")
+    if c.strip()
+)
+
+# Twilio WhatsApp. The auth token doubles as the webhook signing key, so it is a
+# secret and is mandatory whenever the channel is on (see ``wiring_problems``).
+TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
+# The sending number, e.g. "whatsapp:+14155238886" (the Twilio sandbox number).
+TWILIO_WHATSAPP_FROM = os.environ.get("TWILIO_WHATSAPP_FROM", "")
+# The https origin Twilio posts to, e.g. https://bot.example.org. Twilio signs the
+# exact URL it called; behind a tunnel or proxy the server only sees an internal
+# http:// one, so the public one has to be stated.
+PUBLIC_URL = os.environ.get("EILAF_PUBLIC_URL", "").strip().rstrip("/")
+
+# Messages per minute one user may send, on the browser and Twilio channels. Each
+# message is an LLM call, so this is the cap on what a stuck client or a script can
+# spend. 0 turns it off.
+RATE_LIMIT_PER_MINUTE = int(os.environ.get("EILAF_RATE_LIMIT_PER_MINUTE", 20))
+
 # Which deployment this is. Three values:
 #
 #   ""      (default) local/offline runs. Nothing is tightened, nothing is kept.
@@ -54,6 +89,24 @@ IS_DEV = ENV == "dev"
 # the next message starts fresh. Sessions are in-memory and never shrink on
 # their own, so this is both a UX choice (a question hours later is a new
 # conversation, not a continuation) and the only bound on _SESSIONS growth.
+# A reply that takes longer than this gets a short "checking…" message first, so a
+# silent chat does not look like a dead bot (0 turns it off).
+SLOW_NOTICE_SECONDS = float(os.environ.get("EILAF_SLOW_NOTICE_SECONDS", 8))
+# Optional, per language: a line pointing to human help (a hotline, an e-mail).
+# Added to the welcome and to every reply that has no answer. Left empty it adds
+# nothing: the numbers are the organisation's to supply, not the code's.
+SUPPORT_TEXT = {
+    "he": os.environ.get("EILAF_SUPPORT_HE", ""),
+    "ar": os.environ.get("EILAF_SUPPORT_AR", ""),
+    "en": os.environ.get("EILAF_SUPPORT_EN", ""),
+}
+# "Help from a person" also offers to have a staff member get back to the person:
+# with their approval it saves what they need and how to reach them for the staff's
+# list (/chat/help). Off by default: turn it on only once someone watches that list,
+# or the bot promises a call-back nobody makes.
+HANDOFF = os.environ.get("EILAF_HANDOFF", "") == "1"
+# Questions retrieved at the same time; the rest wait. Retrieval is CPU-bound.
+MAX_CONCURRENT_ANSWERS = max(1, int(os.environ.get("EILAF_MAX_CONCURRENT_ANSWERS", 2)))
 SESSION_TTL_SECONDS = int(os.environ.get("EILAF_SESSION_TTL", 3 * 60 * 60))
 
 # Restores the old fact-collecting flow (event → gender → age before answering).
@@ -61,6 +114,34 @@ SESSION_TTL_SECONDS = int(os.environ.get("EILAF_SESSION_TTL", 3 * 60 * 60))
 # ``SoftMetadataFilter`` does nothing with the answers and the three turns only
 # delay the answer. Turn it on once an enrichment pass populates those tags.
 COLLECT_FACTS = os.environ.get("WHATSAPP_COLLECT_FACTS", "") == "1"
+
+# Refuse to answer from matches that are all far from the question: when the best
+# passage's similarity is below this, the user gets "no information" and the support
+# text instead of a guess. 0 = off. Cosine scores depend on the embedder, so calibrate
+# it on real questions (scripts/eval_retrieval.py prints the score of right and wrong
+# matches); with e5 a start of 0.75-0.80 is typical.
+MIN_SIMILARITY = float(os.environ.get("EILAF_MIN_SIMILARITY", 0))
+# Remove sentences whose figures (amounts, dates, phone numbers) appear in none of the
+# retrieved passages. On by default; "0" turns it off.
+GROUND_NUMBERS = os.environ.get("EILAF_GROUND_NUMBERS", "1") != "0"
+# "observe": answer unchanged, but what enforcing would have removed is written to
+# <report dir>/grounding.jsonl for a person to classify (calibration period).
+GROUND_MODE = os.environ.get("EILAF_GROUND_MODE", "enforce").strip().lower()
+# Translate a non-Hebrew question to Hebrew for retrieval (one short extra model call,
+# Claude/Bedrock engines only). Off until scripts/eval_retrieval.py --translate shows
+# it helps on your corpus.
+TRANSLATE_QUERIES = os.environ.get("EILAF_TRANSLATE_QUERIES", "") == "1"
+
+# How current the corpus is (chatbot/rag/documents/freshness.py). A passage whose
+# source was last confirmed longer ago than this makes the answer say so; one past its
+# ``valid_until`` is not answered from (set EILAF_DROP_EXPIRED=0 to keep it). The weekly
+# check in the server lists what needs a review and posts it to EILAF_ALERT_WEBHOOK.
+STALE_DAYS = int(os.environ.get("EILAF_STALE_DAYS", 365))
+DROP_EXPIRED = os.environ.get("EILAF_DROP_EXPIRED", "1") != "0"
+FRESHNESS_CHECK_DAYS = int(os.environ.get("EILAF_FRESHNESS_CHECK_DAYS", 7))  # 0 = no check
+# Ask "what happened?" (three buttons) before answering a question that names nothing,
+# like "what am I entitled to?". "0" turns it off.
+CLARIFY = os.environ.get("EILAF_CLARIFY", "1") != "0"
 
 # --- answer engine -----------------------------------------------------------
 # Which head phrases the answer from the retrieved passages, and the variables
@@ -111,6 +192,39 @@ REPORT_REGION = os.environ.get("EILAF_REPORT_REGION", "")
 REPORT_DIR = os.environ.get("EILAF_REPORT_DIR", "") or str(
     Path(__file__).resolve().parents[2] / "data" / "reports"
 )
+# Spend controls. DAILY_TOKEN_LIMIT stops answering for the rest of the UTC day once
+# that many tokens (in + out) have been used; 0 = no cap. The prices (per million
+# tokens, your currency) only feed the stats page — left 0, it shows tokens alone.
+DAILY_TOKEN_LIMIT = int(os.environ.get("EILAF_DAILY_TOKEN_LIMIT", 0))
+PRICE_IN_PER_MTOK = float(os.environ.get("EILAF_PRICE_IN_PER_MTOK", 0))
+PRICE_OUT_PER_MTOK = float(os.environ.get("EILAF_PRICE_OUT_PER_MTOK", 0))
+# An incoming-webhook URL (Slack, Teams) told when answers keep failing. Optional.
+ALERT_WEBHOOK = os.environ.get("EILAF_ALERT_WEBHOOK", "")
+# Guards POST /admin/reload-corpus (re-read the corpus without a restart). Empty
+# leaves the endpoint off (404). It is a secret: send it in X-Admin-Token.
+ADMIN_TOKEN = os.environ.get("EILAF_ADMIN_TOKEN", "")
+# Who may open the staff screen (/staff) and the data behind it (answer traces, test
+# cases, statistics). The service screen (/chat) is for everyone. Closed unless one of:
+#  - EILAF_STAFF_TOKEN: a shared secret, exchanged once at /staff/login (POST) for a
+#    signed cookie that expires after 8 hours;
+#  - EILAF_STAFF_EMAILS plus EILAF_CF_ACCESS_TEAM_DOMAIN and EILAF_CF_ACCESS_AUD: the
+#    Cloudflare Access login, verified from its signed token;
+#  - EILAF_STAFF_EMAILS plus EILAF_TRUST_ACCESS_HEADER=1: the unsigned e-mail header, outside
+#    prod only (it cannot prove who sent it; a bad signed token next to it is never accepted);
+#  - EILAF_STAFF_OPEN=1: open to everyone, for a developer's machine (refused in prod).
+STAFF_TOKEN = os.environ.get("EILAF_STAFF_TOKEN", "")
+STAFF_EMAILS = frozenset(e.strip().lower() for e in os.environ.get("EILAF_STAFF_EMAILS", "").split(",") if e.strip())
+CF_ACCESS_TEAM_DOMAIN = os.environ.get("EILAF_CF_ACCESS_TEAM_DOMAIN", "").strip().removeprefix("https://").strip("/")
+CF_ACCESS_AUD = os.environ.get("EILAF_CF_ACCESS_AUD", "").strip()
+TRUST_ACCESS_HEADER = os.environ.get("EILAF_TRUST_ACCESS_HEADER", "0") == "1"
+STAFF_OPEN = os.environ.get("EILAF_STAFF_OPEN", "0") == "1"
+# Everything the server keeps (conversations, reports, logs, tester feedback) is
+# deleted at most this many days after it was created; 0 turns the purge off. See
+# app/whatsapp/retention.py. An S3 store is pruned by a lifecycle rule instead.
+RETENTION_DAYS = int(os.environ.get("EILAF_RETENTION_DAYS", 90))
+# Keep the tester-curated test cases (they feed the evaluation set) past the
+# retention window. Off: cases are deleted like everything else.
+RETENTION_KEEP_CASES = os.environ.get("EILAF_RETENTION_KEEP_CASES", "") == "1"
 # Where dev-mode log chunks go, under the same prefix as the conversations they
 # explain — so one bucket prefix, and one IAM statement, covers everything.
 LOG_PREFIX = os.environ.get("EILAF_LOG_PREFIX", "logs")
@@ -121,6 +235,13 @@ LOG_PREFIX = os.environ.get("EILAF_LOG_PREFIX", "logs")
 # salt keys each record by HMAC(salt, wa_id) rather than by the phone number;
 # it is a secret, and empty turns the feature off. Rotating it forgets everyone.
 USER_SALT = os.environ.get("EILAF_USER_SALT", "")
+# Keep each conversation's working state on disk (see app/whatsapp/sessions.py) so
+# a restart does not make the bot forget it. Off by default: it stores what users
+# asked for up to SESSION_TTL. Needs USER_SALT, which keys it.
+PERSIST_SESSIONS = os.environ.get("EILAF_PERSIST_SESSIONS", "") == "1"
+SESSION_DB = os.environ.get("EILAF_SESSION_DB", "") or str(
+    Path(__file__).resolve().parents[2] / "data" / "users" / "sessions.sqlite"
+)
 USER_DB = os.environ.get("EILAF_USER_DB", "") or str(
     Path(__file__).resolve().parents[2] / "data" / "users" / "users.sqlite"
 )
@@ -197,16 +318,55 @@ def wiring_problems() -> list[str]:
     All of it is checked, not just the first miss, so one boot names every gap
     instead of one per restart.
     """
-    values = {
-        "WHATSAPP_ACCESS_TOKEN": ACCESS_TOKEN,
-        "WHATSAPP_PHONE_NUMBER_ID": PHONE_NUMBER_ID,
-        "WHATSAPP_VERIFY_TOKEN": VERIFY_TOKEN,
-    }
-    problems = [
-        f"{name} is not set — {_REQUIRED_WHERE[name]}"
-        for name, value in values.items()
-        if not value
-    ]
+    problems: list[str] = []
+    unknown = sorted(set(CHANNELS) - set(KNOWN_CHANNELS))
+    if unknown or not CHANNELS:
+        problems.append(
+            f"EILAF_CHANNELS={','.join(sorted(CHANNELS)) or '(empty)'!r} names no "
+            f"usable channel ({', '.join(unknown) or 'none given'}) — use any of "
+            + ", ".join(KNOWN_CHANNELS)
+        )
+    if PERSIST_SESSIONS and not USER_SALT:
+        problems.append(
+            "EILAF_PERSIST_SESSIONS=1 needs EILAF_USER_SALT — the stored sessions "
+            "are keyed by the salted hash, never by the phone number"
+        )
+    if "meta" in CHANNELS:
+        values = {
+            "WHATSAPP_ACCESS_TOKEN": ACCESS_TOKEN,
+            "WHATSAPP_PHONE_NUMBER_ID": PHONE_NUMBER_ID,
+            "WHATSAPP_VERIFY_TOKEN": VERIFY_TOKEN,
+        }
+        problems += [
+            f"{name} is not set — {_REQUIRED_WHERE[name]}"
+            for name, value in values.items()
+            if not value
+        ]
+    if "twilio" in CHANNELS:
+        twilio_values = {
+            "TWILIO_ACCOUNT_SID": (
+                TWILIO_ACCOUNT_SID, "Twilio Console > Account info > Account SID"),
+            "TWILIO_AUTH_TOKEN": (
+                TWILIO_AUTH_TOKEN,
+                "Twilio Console > Account info > Auth token (also signs webhooks)"),
+            "TWILIO_WHATSAPP_FROM": (
+                TWILIO_WHATSAPP_FROM,
+                "the sending number as whatsapp:+E164, e.g. the sandbox number"),
+            "EILAF_PUBLIC_URL": (
+                PUBLIC_URL,
+                "the https origin Twilio calls, e.g. https://bot.example.org "
+                "(needed to verify Twilio's signature behind a tunnel)"),
+        }
+        problems += [
+            f"{name} is not set, and the twilio channel is on — {where}"
+            for name, (value, where) in twilio_values.items()
+            if not value
+        ]
+        if TWILIO_WHATSAPP_FROM and not TWILIO_WHATSAPP_FROM.startswith("whatsapp:"):
+            problems.append(
+                "TWILIO_WHATSAPP_FROM must start with 'whatsapp:' "
+                f"(got {TWILIO_WHATSAPP_FROM!r})"
+            )
     if GENERATOR not in ENGINE_KEYS:
         problems.append(
             f"EILAF_GENERATOR={GENERATOR!r} is not an engine — use one of "
@@ -221,12 +381,29 @@ def wiring_problems() -> list[str]:
             )
     problems.extend(_translator_problems())
     if IS_PROD:
+        if STAFF_OPEN:
+            problems.append("EILAF_STAFF_OPEN=1 is for a developer's machine; unset it when EILAF_ENV=prod")
+        if "web" in CHANNELS:
+            email_login = bool(STAFF_EMAILS) and bool(CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD)  # the unsigned header does not count in prod
+            if not (STAFF_TOKEN or email_login):
+                problems.append(
+                    "no way in to the staff screen is configured, and EILAF_ENV=prod — set EILAF_STAFF_TOKEN, or "
+                    "EILAF_STAFF_EMAILS with EILAF_CF_ACCESS_TEAM_DOMAIN and EILAF_CF_ACCESS_AUD "
+                    "(EILAF_TRUST_ACCESS_HEADER is ignored in prod: the header cannot prove who sent it)"
+                )
+            missing = [lang for lang in ("he", "ar", "en") if not SUPPORT_TEXT.get(lang, "").strip()]
+            if missing:
+                problems.append(
+                    f"EILAF_SUPPORT_{'/'.join(m.upper() for m in missing)} is empty, and EILAF_ENV=prod — the screen "
+                    "offers every language, and a person who cannot be answered has nowhere to turn: give the "
+                    "contact line for human help in each"
+                )
         # ``server._verify_signature`` skips the App-Secret HMAC when the secret
         # is empty: convenient offline, an *open webhook* on a public host —
         # anyone who finds the URL could drive the pipeline and send messages as
         # us. A botched secret refresh must crash-loop visibly (compose restarts
         # it) rather than serve traffic unauthenticated.
-        if not APP_SECRET:
+        if "meta" in CHANNELS and not APP_SECRET:
             problems.append(
                 "WHATSAPP_APP_SECRET is not set, and EILAF_ENV=prod — Meta app "
                 "dashboard > App settings > Basic > App secret"

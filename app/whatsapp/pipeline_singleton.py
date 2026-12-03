@@ -14,7 +14,8 @@ query translator, if any, is picked by ``EILAF_TRANSLATOR``.
 from __future__ import annotations
 
 from collections.abc import Callable
-from functools import lru_cache
+import threading
+from pathlib import Path
 
 from app.whatsapp import config
 from chatbot.rag.generator import (
@@ -26,6 +27,8 @@ from chatbot.rag.generator import (
     gemini_rotation,
 )
 from chatbot.rag.pipeline import RAGPipeline
+from chatbot.rag.pipeline.pipeline import DEFAULT_STATIC_DIR
+from chatbot.rag.reranker import BM25Reranker
 from chatbot.rag.translator import (
     GlossaryTranslator,
     LLMTranslator,
@@ -71,7 +74,10 @@ def _build_inner_translator() -> Translator | None:
     return None
 
 
-@lru_cache(maxsize=1)
+_current: RAGPipeline | None = None
+_lock = threading.Lock()
+
+
 def get_pipeline() -> RAGPipeline:
     """Return the shared pipeline, building it on first call.
 
@@ -79,6 +85,46 @@ def get_pipeline() -> RAGPipeline:
     ``generator=`` collides with it), so we swap the generator afterwards — the
     head is a plain attribute, so swapping it costs nothing.
     """
-    pipeline = RAGPipeline.from_static_dir(translator=build_translator())
-    pipeline.generator = ENGINES[config.GENERATOR]()
-    return pipeline
+    global _current
+    if _current is None:
+        with _lock:
+            if _current is None:
+                pipeline = RAGPipeline.from_static_dir(translator=build_translator())
+                pipeline.generator = ENGINES[config.GENERATOR]()
+                _current = pipeline
+    return _current
+
+
+def reload_pipeline(static_dir: Path | str | None = None) -> RAGPipeline:
+    """Re-read the corpus from disk and swap it in, without a restart.
+
+    The new pipeline reuses the running embedder and generator (a second copy of
+    the model would double the RAM on a small host) and re-embeds only what the
+    on-disk cache does not already hold. It is built completely before it
+    replaces the old one, so a turn in flight keeps the pipeline it started with
+    and a corpus that fails to load leaves the old one serving.
+    """
+    global _current
+    static_dir = static_dir or DEFAULT_STATIC_DIR
+    old = get_pipeline()
+    from chatbot.rag.documents import load_documents
+
+    documents = load_documents(static_dir)
+    if not documents:
+        raise RuntimeError(f"no documents under {static_dir}; keeping the current corpus")
+    fresh = RAGPipeline(
+        documents=documents,
+        embedder=old.embedder,
+        generator=old.generator,
+        reranker=BM25Reranker(documents),
+        top_k=old.top_k,
+        candidate_k=old.candidate_k,
+        sibling_k=old.sibling_k,
+        context_weight=old.context_weight,
+        cache_dir=Path(static_dir) / ".embeddings",
+        translator=old.translator,
+        original_weight=old.original_weight,
+    )
+    with _lock:
+        _current = fresh
+    return fresh

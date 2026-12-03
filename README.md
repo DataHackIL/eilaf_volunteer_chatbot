@@ -18,6 +18,21 @@ On a fresh clone the corpus *is* empty, so build it first (next sections), or
 point `EILAF_CORPUS_S3_URI` at a copy in S3. The Meta side (app, tokens,
 webhook) is walked through in `app/whatsapp/SETUP.md`.
 
+## Channels
+
+The bot answers on WhatsApp through Meta (default), on WhatsApp through Twilio,
+and in a browser chat page for testing with the team. `EILAF_CHANNELS` picks which
+(`meta`, `twilio`, `web`, comma-separated). A web-only instance needs no WhatsApp
+credentials. See `app/channels/README.md`.
+
+```bash
+# browser chat only, answering with Claude
+EILAF_CHANNELS=web
+EILAF_GENERATOR=claude
+ANTHROPIC_API_KEY=...
+cd app/whatsapp && docker compose up --build      # then open /chat
+```
+
 ## Install / create the env
 
 The project is installable and locked with [uv](https://docs.astral.sh/uv/).

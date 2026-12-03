@@ -183,7 +183,11 @@ class RAGPipeline:
             **kwargs,
         )
 
-    def retrieve(
+    def retrieve(self, *args, **kwargs) -> list[Document]:
+        """The top-k chunks with siblings and parents; see :meth:`retrieve_scored`."""
+        return self.retrieve_scored(*args, **kwargs)[0]
+
+    def retrieve_scored(
         self,
         query: str,
         facts: dict | None = None,
@@ -191,8 +195,12 @@ class RAGPipeline:
         context_weight: float | None = None,
         sibling_k: int | None = None,
         language: str | None = None,
-    ) -> list[Document]:
-        """Retrieve the top-k chunks, each with its nearest siblings and parent.
+    ) -> tuple[list[Document], float]:
+        """``(documents, best_similarity)``: :meth:`retrieve` plus how close the best
+        match was (embedder cosine, metadata-adjusted). A caller can refuse to answer
+        from matches that are all far from the question. 0.0 for an empty corpus.
+
+        Retrieve the top-k chunks, each with its nearest siblings and parent.
 
         ``context`` is an optional second query line — a brief description of the
         violent event — blended into the query embedding by ``context_weight``
@@ -226,11 +234,12 @@ class RAGPipeline:
         ``translator`` is set; see :meth:`_match_indices`.
         """
         if not self.documents:
-            return []
+            return [], 0.0
         n_sib = self.sibling_k if sibling_k is None else sibling_k
         top_idx, sims = self._match_indices(
             query, facts, context, context_weight, language
         )
+        best = float(max((sims[i] for i in top_idx), default=0.0))
 
         results: list[Document] = []
         seen: set[str] = set()
@@ -243,15 +252,19 @@ class RAGPipeline:
                 seen.add(doc.id)
             results.append(doc)
 
+        excluded = {self.documents[j].id for j in np.flatnonzero(np.isneginf(sims)) if self.documents[j].id}
         for i in top_idx:
+            if np.isneginf(sims[i]):
+                continue  # hard-excluded by the metadata filter (wrong municipality)
             doc = self.documents[i]
             add(doc)
             for sib_idx in self._nearest_siblings(i, doc.parent_id, sims, n_sib):
-                add(self.documents[sib_idx])
+                if not np.isneginf(sims[sib_idx]):
+                    add(self.documents[sib_idx])
             parent = self._by_id.get(doc.parent_id) if doc.parent_id else None
-            if parent is not None:
+            if parent is not None and parent.id not in excluded:
                 add(parent)
-        return results
+        return results, best
 
     def _match_indices(
         self,
@@ -326,6 +339,9 @@ class RAGPipeline:
         # effect. Every other axis is a no-op on empty facts.
         sims = sims + self.metadata_filter.adjust(self.documents, facts or {})
         ranked = np.argsort(-sims)
+        # Hard-excluded passages (-inf) leave before the shortlist and the reranker, so they
+        # cannot take a place a valid passage should have.
+        ranked = ranked[np.isfinite(sims[ranked])]
         if not rerank or self.reranker is None:
             return ranked, sims
         candidates = ranked[: self.candidate_k]
@@ -400,10 +416,10 @@ class RAGPipeline:
         """
         if not self.documents:
             return []
-        top_idx, _ = self._match_indices(
+        top_idx, sims = self._match_indices(
             query, facts, context, context_weight, language
         )
-        return [self.documents[i] for i in top_idx]
+        return [self.documents[i] for i in top_idx if not np.isneginf(sims[i])]
 
     def _nearest_siblings(
         self, idx: int, parent_id: str | None, sims: np.ndarray, k: int

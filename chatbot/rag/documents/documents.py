@@ -22,6 +22,8 @@ from pathlib import Path
 import fitz  # PyMuPDF — better Hebrew/RTL extraction than pypdf
 from docx import Document as DocxDocument
 
+from chatbot.rag.documents.freshness import MANIFEST, apply_manifest
+
 # Joins a node's ancestor headings into the breadcrumb prefixed to each chunk.
 _CRUMB = " › "
 # Sentence boundary for over-long text. A colon counts: Hebrew rights prose
@@ -184,8 +186,9 @@ def _root_meta(data: dict) -> dict:
     it came from does. The enricher may still override it per segment.
     """
     meta = {}
-    for key in ("type", "area", "locality", "track"):
-        value = (data.get(key) or "").strip()
+    for key in ("type", "area", "locality", "track", "reviewed_at", "retrieved_at", "source_updated", "valid_until"):
+        value = data.get(key)
+        value = value.strip() if isinstance(value, str) else ""
         if value:
             meta[key] = value
     return meta
@@ -478,6 +481,7 @@ def load_documents(
             *static_dir.glob("*.txt"),
         ]
     )
+    paths = [p for p in paths if p.name != MANIFEST]  # the dates of the corpus, not corpus
     for path in paths:
         suffix = path.suffix.lower()
         if suffix == ".json":
@@ -507,4 +511,5 @@ def load_documents(
                 Document(text=text, source=path.name, id=f"{path.name}#{i}")
                 for i, text in enumerate(_chunk(raw, max_chars))
             )
+    apply_manifest(documents, static_dir)
     return documents

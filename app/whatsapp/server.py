@@ -1,4 +1,10 @@
-"""FastAPI webhook server for the WhatsApp Cloud API front-end.
+"""FastAPI server for the chatbot's front-ends.
+
+The WhatsApp Cloud API webhook lives here (below); the browser chat and the
+Twilio WhatsApp webhook are in ``app/channels`` and mounted on the same app.
+``EILAF_CHANNELS`` (default ``meta``) says which of them are live.
+
+The Meta channel:
 
 Two endpoints on ``/webhook``:
 
@@ -24,14 +30,20 @@ import hmac
 import json
 import logging
 import os
+from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from app.channels import require_channel
+from app.channels import twilio_channel, web
 from app.whatsapp import client, config
-from app.whatsapp.conversation import Reply, handle_message
+from app.channels import install_log_redaction, notify_if_slow, rate_limiter, who
+from app.whatsapp.conversation import Reply, handle_message, is_live, error_notice, slow_notice, text_only_notice
+from app.whatsapp import build, freshness_check, retention
+from app.whatsapp import admin
 from app.whatsapp.pipeline_singleton import get_pipeline
 from app.whatsapp.reporting import install_log_handler
 
@@ -57,6 +69,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 # than in the lifespan so the boot check's own lines are captured too. Returns
 # None in every other mode, and `logging.shutdown` flushes it on the way out.
 _log_handler = install_log_handler()
+install_log_redaction()  # after the store handler exists, so it is covered too
 
 
 # Warn this far ahead of the access token's expiry. The dashboard's tokens last
@@ -110,17 +123,36 @@ def _log_wiring() -> None:
         "wired up:\n"
         "  mode            %s\n"
         "  answer engine   %s (EILAF_GENERATOR)\n"
-        "  corpus          %d documents\n"
+        "  corpus          %d files, %d passages\n"
         "  reports         %s\n"
+        "  retention       %s\n"
         "  returning users %s\n"
         "  Meta webhook    callback URL = <public URL>/webhook, verify token = "
-        "WHATSAPP_VERIFY_TOKEN (with compose: docker compose logs tunnel)",
+        "WHATSAPP_VERIFY_TOKEN (with compose: docker compose logs tunnel)\n"
+        "  channels        %s (EILAF_CHANNELS)",
         config.ENV or "local (EILAF_ENV unset)",
         config.GENERATOR,
         len(config.corpus_files()),
+        len(getattr(get_pipeline(), "documents", None) or []),
         store or config.REPORT_DIR,
+        (f"{config.RETENTION_DAYS} days (local files; an S3 bucket needs the lifecycle rule)" if config.RETENTION_DAYS > 0 else "off (EILAF_RETENTION_DAYS=0)"),
         "on" if config.USER_SALT else "off (EILAF_USER_SALT unset)",
+        ", ".join(sorted(config.CHANNELS)),
     )
+
+
+def _check_bedrock(generator) -> None:
+    """One real 1-token call at boot, so a missing grant shows in seconds, not on the
+    first user's message. Refuses to start under EILAF_ENV=prod on a definite
+    configuration/permission failure; a throttle or network blip only warns."""
+    try:
+        logger.info("bedrock ok: %s", generator.check())
+    except RuntimeError as exc:
+        text = str(exc)
+        transient = "throttled" in text or "unclassified" in text
+        if config.IS_PROD and not transient:
+            raise RuntimeError(f"{text} (refusing to start: every answer would fail)") from exc
+        logger.error("%s - answers WILL fail until this is fixed", text)
 
 
 @asynccontextmanager
@@ -144,21 +176,45 @@ async def lifespan(_app: FastAPI):
             )
     # Before the slow model load, so a dead credential is reported in seconds
     # rather than after a minute of warming a pipeline that cannot reply.
-    await run_in_threadpool(_check_access_token)
+    if "meta" in config.CHANNELS:
+        await run_in_threadpool(_check_access_token)
     # Load the e5 model + embedding cache once at boot (in a thread so the event
     # loop isn't blocked), not lazily on the first user's message.
-    await run_in_threadpool(get_pipeline)
+    pipeline = await run_in_threadpool(get_pipeline)
+    build.register(pipeline)
+    if config.GENERATOR == "bedrock":
+        await run_in_threadpool(_check_bedrock, pipeline.generator)
     _log_wiring()
+    retention_stop = retention.start_background()
+    freshness_stop = freshness_check.start_background()
     yield
+    if retention_stop is not None:
+        retention_stop.set()
+    if freshness_stop is not None:
+        freshness_stop.set()
     # Uploads the tail of the log that no later record would have pushed out.
     if _log_handler is not None:
         await run_in_threadpool(_log_handler.flush)
 
 
-app = FastAPI(title="Eilaf WhatsApp chatbot", lifespan=lifespan)
+app = FastAPI(title="Eilaf chatbot", lifespan=lifespan)
+# Each router answers 404 unless its channel is listed in EILAF_CHANNELS.
+app.include_router(admin.router)
+app.include_router(web.router)
+app.include_router(twilio_channel.router)
 
 
-@app.get("/webhook")
+@app.get("/healthz", include_in_schema=False)
+async def healthz() -> dict[str, str]:
+    """Liveness for the tunnel / compose healthchecks. Says nothing about config."""
+    return {"status": "ok"}
+
+
+_SEEN: OrderedDict[str, None] = OrderedDict()
+_SEEN_MAX = 2000
+
+
+@app.get("/webhook", dependencies=[Depends(require_channel("meta"))])
 async def verify(request: Request) -> Response:
     """Meta webhook verification: echo the challenge when the token matches."""
     params = request.query_params
@@ -168,17 +224,35 @@ async def verify(request: Request) -> Response:
     raise HTTPException(status_code=403, detail="verification failed")
 
 
-@app.post("/webhook")
+@app.post("/webhook", dependencies=[Depends(require_channel("meta"))])
 async def receive(request: Request, background: BackgroundTasks) -> Response:
     raw = await request.body()
     _verify_signature(request, raw)
-    data = json.loads(raw or b"{}")
+    try:
+        data = json.loads(raw or b"{}")
+    except ValueError:  # includes bad UTF-8; a signed body that is not JSON is not retryable
+        logger.warning("webhook body is not JSON (%d bytes); ignored", len(raw))
+        return Response(status_code=200)
     for message in _iter_messages(data):
         wa_id = message.get("from")
-        if not wa_id:
+        if not wa_id or not isinstance(wa_id, str):
+            continue
+        message_id = message.get("id")
+        if message_id:
+            # Meta re-sends a webhook it thinks failed; answer each message once.
+            if message_id in _SEEN:
+                logger.info("duplicate delivery of %s ignored", message_id)
+                continue
+            _SEEN[message_id] = None
+            while len(_SEEN) > _SEEN_MAX:
+                _SEEN.popitem(last=False)
+        wait = rate_limiter().check(f"meta:{wa_id}")
+        if wait:
+            # Dropped, not answered: a reply is itself a billable message.
+            logger.warning("rate limit: dropping a message from %s (retry in %.0fs)", who(wa_id), wait)
             continue
         text, button_id = _extract(message)
-        background.add_task(_process, wa_id, text, button_id, message.get("id"))
+        background.add_task(_process, wa_id, text, button_id, message_id)
     return Response(status_code=200)
 
 
@@ -195,7 +269,7 @@ def _verify_signature(request: Request, raw: bytes) -> None:
         return
     sig = request.headers.get("X-Hub-Signature-256", "")
     expected = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, expected):
+    if not hmac.compare_digest(sig.encode(), expected.encode()):
         raise HTTPException(status_code=403, detail="bad signature")
 
 
@@ -221,9 +295,19 @@ def _iter_messages(data: dict) -> Iterator[dict]:
     at all — and the unprompted event types above are dropped, so the welcome
     is a reply to the user and never an opening move of our own.
     """
-    for entry in data.get("entry", []):
-        for change in entry.get("changes", []):
-            for message in change.get("value", {}).get("messages", []):
+    # Shape-checked at every level: the body is signed by Meta, but a new event type
+    # or a field turned null must cost one ignored event, not a 500 that Meta retries.
+    def items(value, key):
+        found = value.get(key) if isinstance(value, dict) else None
+        return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+
+    def obj(value, key):
+        found = value.get(key) if isinstance(value, dict) else None
+        return found if isinstance(found, dict) else {}
+
+    for entry in items(data, "entry"):
+        for change in items(entry, "changes"):
+            for message in items(obj(change, "value"), "messages"):
                 mtype = message.get("type", "")
                 if mtype in _UNPROMPTED_TYPES:
                     # Logged rather than dropped in silence: this line is the
@@ -237,12 +321,18 @@ def _iter_messages(data: dict) -> Iterator[dict]:
 def _extract(message: dict) -> tuple[str | None, str | None]:
     """Pull ``(text, button_id)`` from a message; both None for unsupported types."""
     mtype = message.get("type")
+    def field(value, key):
+        found = value.get(key) if isinstance(value, dict) else None
+        return found
+
     if mtype == "text":
-        return message.get("text", {}).get("body"), None
+        body = field(field(message, "text"), "body")
+        return (body if isinstance(body, str) else None), None
     if mtype == "interactive":
-        interactive = message.get("interactive", {})
-        if interactive.get("type") == "button_reply":
-            return None, interactive.get("button_reply", {}).get("id")
+        interactive = field(message, "interactive")
+        if field(interactive, "type") == "button_reply":
+            button = field(field(interactive, "button_reply"), "id")
+            return None, (button if isinstance(button, str) else None)
     # A voice note, a photo, a location: the user did send something, so it is
     # answered (with the welcome, or a re-prompt for the step they are on) —
     # we just have nothing to read. Logged because a type showing up here
@@ -258,10 +348,25 @@ def _process(
     if message_id:
         _show_typing(message_id)
     try:
-        for reply in handle_message(wa_id, text, button_id):
+        if text is None and button_id is None and is_live(wa_id):
+            # A voice note, image or location mid-conversation: say what we read. As a
+            # first contact it still gets the welcome, which invites a question anyway.
+            _send(wa_id, text_only_notice(wa_id))
+            return
+        with notify_if_slow(
+            lambda notice: client.send_text(wa_id, notice),
+            slow_notice(wa_id),
+            config.SLOW_NOTICE_SECONDS,
+        ):
+            replies = handle_message(wa_id, text, button_id)
+        for reply in replies:
             _send(wa_id, reply)
     except Exception:  # noqa: BLE001 — background task: log, don't crash the worker
-        logger.exception("failed handling message from %s", wa_id)
+        logger.exception("failed handling message from %s", who(wa_id))
+        try:
+            _send(wa_id, error_notice(wa_id))  # never leave the user in silence
+        except Exception:  # noqa: BLE001
+            logger.warning("could not send the error notice", exc_info=True)
 
 
 def _show_typing(message_id: str) -> None:
@@ -278,10 +383,7 @@ def _show_typing(message_id: str) -> None:
 
 
 def _send(wa_id: str, reply: Reply) -> None:
-    if reply.buttons:
-        client.send_buttons(wa_id, reply.body, reply.buttons)
-    else:
-        client.send_text(wa_id, reply.body)
+    client.send_reply(wa_id, reply.body, reply.buttons or ())
 
 
 def main() -> None:

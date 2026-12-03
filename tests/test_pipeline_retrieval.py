@@ -208,3 +208,37 @@ def test_empty_corpus_returns_empty():
         generator=ContextEchoGenerator(),
     )
     assert pipe.retrieve("q") == []
+
+
+def test_a_hard_excluded_passage_never_comes_back_even_as_a_sibling_or_parent(tmp_path):
+    from chatbot.rag.documents.documents import Document
+    from chatbot.rag.generator import ContextEchoGenerator
+    from chatbot.rag.pipeline import RAGPipeline
+
+    texts = {"parent": [1, 0], "ok": [1, 0], "other-town": [1, 0], "far": [0, 1]}
+    docs = [
+        Document(text="parent", source="s", id="s#0", meta={"locality": "A"}),
+        Document(text="ok", source="s", id="s#0/0", parent_id="s#0"),
+        Document(text="other-town", source="s", id="s#0/1", parent_id="s#0", meta={"locality": "B"}),
+        Document(text="far", source="s", id="s#1"),
+    ]
+    pipe = RAGPipeline(docs, _FixedEmbedder({**texts, "q": [1, 0]}), ContextEchoGenerator(), top_k=3, cache_dir=tmp_path)
+    got = [d.text for d in pipe.retrieve("q", {"locality": "A"}, context=None)]
+    assert "other-town" not in got and "ok" in got
+    assert "other-town" not in [d.text for d in pipe.matches("q", {"locality": "A"}, context=None)]
+
+
+def test_an_excluded_passage_does_not_take_the_place_of_a_valid_one_before_the_reranker(tmp_path):
+    from chatbot.rag.documents.documents import Document
+    from chatbot.rag.generator import ContextEchoGenerator
+    from chatbot.rag.pipeline import RAGPipeline
+
+    class Prefer:  # a reranker that loves the excluded passage
+        def score(self, query, docs):
+            return np.array([10.0 if d.text == "bad" else 1.0 for d in docs])
+
+    docs = [Document(text="bad", source="s", id="s#0", meta={"locality": "B"}),
+            Document(text="good", source="s", id="s#1")]
+    pipe = RAGPipeline(docs, _FixedEmbedder({"bad": [1, 0], "good": [1, 0], "q": [1, 0]}), ContextEchoGenerator(),
+                       reranker=Prefer(), top_k=1, candidate_k=2, cache_dir=tmp_path)
+    assert [d.text for d in pipe.matches("q", {"locality": "A"}, context=None)] == ["good"]

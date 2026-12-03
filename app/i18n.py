@@ -41,6 +41,33 @@ class Language(Enum):
 
 
 class HebrewText(Enum):
+    QUOTA_REACHED = "הגענו למכסת השימוש של היום. אפשר לנסות שוב מחר."
+    DETAILS_BUTTON = "פירוט מלא"
+    DETAILS_UNAVAILABLE = "הפירוט של התשובה הזו כבר אינו זמין. אפשר לשאול שוב."
+    NEXT_STEP_BUTTON = "מה הצעד הבא?"
+    NEXT_STEP_UNAVAILABLE = "הצעדים של התשובה הזו כבר אינם זמינים. אפשר לשאול שוב."
+    MORE_BUTTON = "עוד אפשרויות"
+    MORE_PROMPT = "מה תרצו לעשות?"
+    HELPED_BUTTON = "עזר לי"
+    NOT_HELPED_BUTTON = "לא עזר"
+    FEEDBACK_THANKS = "תודה! זה עוזר לנו לשפר."
+    GENERAL_INFO = "זהו מידע כללי ולא ייעוץ משפטי. לפני שפועלים כדאי לוודא את הפרטים מול הגוף המטפל."
+    STALE_NOTE = "חלק מהמידע עודכן לאחרונה ב-{date}. זכויות משתנות, ולכן כדאי לוודא שהוא עדיין תקף."
+    CLARIFY_PROMPT = "כדי לדייק את התשובה: מה קרה? אפשר ללחוץ על אחד הכפתורים, או לכתוב במילים שלכם."
+    CLARIFY_VIOLENCE = "אלימות או תקיפה"
+    CLARIFY_ACCIDENT = "תאונה או פציעה"
+    CLARIFY_HOSTILE = "פיגוע או פעולת איבה"
+    FEEDBACK_SORRY = "תודה על הכנות. אפשר לנסח את השאלה אחרת או להוסיף פרטים, ואנסה לדייק."
+    OPENING_NOTE = "עונה בעברית. לשפה אחרת לחצו:"
+    SECTION_ENTITLEMENTS = "מה מגיע לכם"
+    SECTION_HOW_TO_CLAIM = "איך מגישים"
+    SECTION_CONTACTS = "למי פונים"
+    SECTION_CAVEATS = "חשוב לדעת"
+    TEXT_ONLY = "אני יכול לקרוא רק הודעות טקסט. אפשר לכתוב את השאלה במילים?"
+    NO_INFO = "לא מצאתי במאגר מידע שעונה על השאלה הזו. אפשר לנסח אותה אחרת, או להוסיף פרטים."
+    NOT_VERIFIED = "לא הצלחתי לאמת תשובה מספקת מתוך המקורות הזמינים. אפשר לנסח את השאלה אחרת, או לפנות לגורם התמיכה."
+    SLOW_NOTICE = "בודק עבורכם, זה לוקח עוד רגע…"
+    NEW_CONVERSATION = "עברה זמן מאז ההודעה האחרונה, אז התחלנו שיחה חדשה."
     QUERY_PROMPT = "מה תרצו לשאול?"
     CONTEXT_PROMPT = "תיאור קצר של אירוע האלימות (אופציונלי)"
     AGE = "גיל"
@@ -50,14 +77,15 @@ class HebrewText(Enum):
     ANSWER = "תשובה"
     NO_ANSWER = "אין תשובה."
     SOURCES = "מקורות"
-    GENERATOR_ERROR = "יצירת התשובה נכשלה: {error}"
+    GENERATOR_ERROR = "משהו השתבש ולא הצלחתי להכין תשובה. אפשר לנסות שוב בעוד רגע."
     # Conversation flow.
     SKIP = "דלג"
     ASK_ANOTHER = "אפשר לשאול שאלה נוספת, או להוסיף פרטים על האירוע כדי לדייק את התשובה."
+    HELP_NONE = "פרטי הקשר לעזרה מאדם עדיין לא הוגדרו בשירות הזה. אם מדובר בחירום, פנו למוקד החירום המקומי."
     ADD_DETAILS = "הוספת פרטים"
     SHOW_SOURCES = "הצגת מקורות"
     SOURCES_UNAVAILABLE = "המקורות של התשובה הזו כבר אינם זמינים."
-    EXPAND_PROMPT = "כמה מילים על מה שקרה, ואחזור לתשובה מדויקת יותר."
+    EXPAND_PROMPT = "כמה מילים על מה שקרה, ואחזור לתשובה מדויקת יותר. (או כתבו שאלה אחרת.)"
     INVALID_AGE = "נא להזין גיל תקין (מספר), או ללחוץ על דילוג."
     WELCOME = "שלום! אני הצ'אטבוט של אילאף, ואפשר לשאול אותי על זכויות וסיוע לנפגעי אירועי אלימות."
     WELCOME_BACK = "ברוכים השבים"
@@ -82,7 +110,30 @@ class HebrewText(Enum):
     )
     REPORT_DONE = "הדיווח נשמר. תודה."
     REPORT_FAILED = "שמירת הדיווח נכשלה, ולא נשמר דבר. אפשר לנסות שוב מאוחר יותר."
+    # "Help from a person": asking a staff member to get back (EILAF_HANDOFF=1 only).
+    HANDOFF_BUTTON = "שיחזרו אליי"
+    HANDOFF_OFFER = "אפשר גם לבקש שאיש צוות של אילאף יחזור אליכם."
+    HANDOFF_EMERGENCY = "אם מדובר בחירום, פנו למוקד החירום המקומי."
+    HANDOFF_CONSENT = (
+        "כדי שאיש צוות יחזור אליכם, נשמור את מה שתכתבו בבקשה, את פרטי הקשר שתמסרו "
+        "ואת השיחה עד עכשיו, וצוות אילאף יראה אותם. "
+        "הבקשה תישמר רק אם תלחצו על אישור. מספר הטלפון שלכם לא יישמר אלא אם תכתבו אותו."
+    )
+    HANDOFF_NEED_PROMPT = "במה תרצו עזרה? אפשר לכתוב בכמה מילים, או ללחוץ על דילוג."
+    HANDOFF_CONTACT_PROMPT = (
+        "איך לחזור אליכם? כתבו מספר טלפון או אימייל, ואם תרצו גם שעות נוחות."
+    )
+    HANDOFF_CONTACT_INVALID = (
+        "לא מצאנו כאן מספר טלפון או אימייל. כתבו אחד מהם, או לחצו על ביטול."
+    )
+    HANDOFF_DONE = (
+        "הבקשה נשמרה. איש צוות של אילאף יחזור אליכם בהקדם. "
+        "אם מדובר בחירום, פנו למוקד החירום המקומי."
+    )
+    HANDOFF_CANCELLED = "הבקשה בוטלה, ולא נשמר דבר."
+    HANDOFF_FAILED = "שמירת הבקשה נכשלה, ולא נשמר דבר. אפשר לנסות שוב מאוחר יותר."
     # Shown first, and only under EILAF_ENV=dev.
+    RETENTION_NOTICE = "השיחות נמחקות מהשרת לכל היותר אחרי {days} ימים."
     DEV_NOTICE = (
         "הודעה חשובה: זו גרסת בדיקה. כל השיחה נשמרת — כולל כל מה שתכתבו — "
         "כדי שהצוות יוכל לפתח את השירות."
@@ -91,6 +142,33 @@ class HebrewText(Enum):
 
 class ArabicText(Enum):
     # Levantine (Palestinian) colloquial Arabic.
+    QUOTA_REACHED = "وصلنا لحصة الاستخدام لليوم. جرّبوا مرة تانية بكرا."
+    DETAILS_BUTTON = "تفاصيل كاملة"
+    DETAILS_UNAVAILABLE = "تفاصيل هالجواب ما عادت متوفرة. فيكم تسألوا من جديد."
+    NEXT_STEP_BUTTON = "شو الخطوة الجاية؟"
+    NEXT_STEP_UNAVAILABLE = "خطوات هالجواب ما عادت متوفرة. فيكم تسألوا من جديد."
+    MORE_BUTTON = "خيارات أخرى"
+    MORE_PROMPT = "شو بدكم تعملوا؟"
+    HELPED_BUTTON = "ساعدني"
+    NOT_HELPED_BUTTON = "ما ساعد"
+    FEEDBACK_THANKS = "شكرًا! هيك منتحسّن."
+    GENERAL_INFO = "هذه معلومات عامة وليست استشارة قانونية. قبل التصرف تأكدوا من التفاصيل لدى الجهة المختصة."
+    STALE_NOTE = "جزء من المعلومات حُدّث آخر مرة في {date}. الحقوق بتتغير، فمن الأفضل تتأكدوا إنها لسا سارية."
+    CLARIFY_PROMPT = "لأعطيكم جواب أدق: شو صار؟ فيكم تضغطوا على زر، أو تكتبوا بكلماتكم."
+    CLARIFY_VIOLENCE = "عنف أو اعتداء"
+    CLARIFY_ACCIDENT = "حادث أو إصابة"
+    CLARIFY_HOSTILE = "عمل عدائي"
+    FEEDBACK_SORRY = "شكرًا على صراحتكم. جرّبوا تعيدوا صياغة السؤال أو تضيفوا تفاصيل وبحاول أدقّق."
+    OPENING_NOTE = "بجاوب بالعربية. للغة تانية اضغطوا:"
+    SECTION_ENTITLEMENTS = "شو بتستحقوا"
+    SECTION_HOW_TO_CLAIM = "كيف بتقدموا الطلب"
+    SECTION_CONTACTS = "لمين بتتوجهوا"
+    SECTION_CAVEATS = "مهم تعرفوا"
+    TEXT_ONLY = "بقدر أقرأ رسائل نصية بس. فيكم تكتبوا السؤال بكلمات؟"
+    NO_INFO = "ما لقيت بالمخزون معلومات بتجاوب على هالسؤال. جرّبوا تصيغوه بشكل تاني، أو أضيفوا تفاصيل."
+    NOT_VERIFIED = "ما قدرت أتحقق من جواب كافٍ من المصادر المتوفرة. جرّبوا تصيغوا السؤال بشكل تاني، أو تواصلوا مع جهة الدعم."
+    SLOW_NOTICE = "عم أدقّق عشانكم، بدها لحظة…"
+    NEW_CONVERSATION = "مرّ وقت من آخر رسالة، فبدأنا محادثة جديدة."
     QUERY_PROMPT = "شو بدكم تسألوا؟"
     CONTEXT_PROMPT = "وصف مختصر لحادثة العنف (اختياري)"
     AGE = "العمر"
@@ -100,14 +178,15 @@ class ArabicText(Enum):
     ANSWER = "الجواب"
     NO_ANSWER = "ما في جواب."
     SOURCES = "المصادر"
-    GENERATOR_ERROR = "فشل توليد الجواب: {error}"
+    GENERATOR_ERROR = "صار خلل وما قدرت أجهّز جواب. جرّبوا مرة تانية بعد شوي."
     # Conversation flow.
     SKIP = "تخطّي"
     ASK_ANOTHER = "فيكم تسألوا سؤال تاني، أو تضيفوا تفاصيل عن الحادثة لتدقيق الجواب."
+    HELP_NONE = "تفاصيل التواصل للحصول على مساعدة من شخص لم تُحدَّد بعد في هذه الخدمة. في حالة طوارئ، توجهوا إلى مركز الطوارئ المحلي."
     ADD_DETAILS = "إضافة تفاصيل"
     SHOW_SOURCES = "عرض المصادر"
     SOURCES_UNAVAILABLE = "مصادر هالجواب ما عادت متوفرة."
-    EXPAND_PROMPT = "احكوا بكلمتين شو صار، ورجّع جواب أدقّ."
+    EXPAND_PROMPT = "احكوا بكلمتين شو صار، ورجّع جواب أدقّ. (أو اكتبوا سؤال تاني.)"
     INVALID_AGE = "لطفاً دخّلوا عمر صحيح (رقم)، أو اضغطوا تخطّي."
     WELCOME = "مرحبا! أنا الشات بوت تبع إيلاف، وفيكم تسألوني عن الحقوق والمساعدة لمتضرري حوادث العنف."
     WELCOME_BACK = "أهلا فيكم"
@@ -132,7 +211,30 @@ class ArabicText(Enum):
     )
     REPORT_DONE = "التبليغ انحفظ. شكراً إلكم."
     REPORT_FAILED = "ما زبط حفظ التبليغ، وما انحفظ إشي. فيكم تجرّبوا بعدين."
+    # "Help from a person": asking a staff member to get back (EILAF_HANDOFF=1 only).
+    HANDOFF_BUTTON = "بدي حدا يرجعلي"
+    HANDOFF_OFFER = "فيكم كمان تطلبوا إنّه حدا من فريق إيلاف يرجع يتواصل معكم."
+    HANDOFF_EMERGENCY = "في حالة طوارئ، توجهوا إلى مركز الطوارئ المحلي."
+    HANDOFF_CONSENT = (
+        "حتى حدا من الفريق يرجع يتواصل معكم، رح نحفظ شو بتكتبوا بالطلب، تفاصيل التواصل "
+        "اللي بتعطوها، والمحادثة لهلّق، وفريق إيلاف رح يشوفهم. "
+        "الطلب بينحفظ بس إذا ضغطتوا موافقة. رقم تلفونكم ما بينحفظ إلا إذا كتبتوه."
+    )
+    HANDOFF_NEED_PROMPT = "بشو بدكم مساعدة؟ فيكم تكتبوا بكلمتين، أو تضغطوا تخطّي."
+    HANDOFF_CONTACT_PROMPT = (
+        "كيف نرجع نتواصل معكم؟ اكتبوا رقم تلفون أو إيميل، وإذا بدكم كمان أوقات مناسبة."
+    )
+    HANDOFF_CONTACT_INVALID = (
+        "ما لقينا هون رقم تلفون أو إيميل. اكتبوا واحد منهم، أو اضغطوا إلغاء."
+    )
+    HANDOFF_DONE = (
+        "الطلب انحفظ. حدا من فريق إيلاف رح يرجع يتواصل معكم بأقرب وقت. "
+        "في حالة طوارئ، توجهوا إلى مركز الطوارئ المحلي."
+    )
+    HANDOFF_CANCELLED = "الطلب انلغى، وما انحفظ إشي."
+    HANDOFF_FAILED = "ما زبط حفظ الطلب، وما انحفظ إشي. فيكم تجرّبوا بعدين."
     # Shown first, and only under EILAF_ENV=dev.
+    RETENTION_NOTICE = "المحادثات بتنمسح من السيرفر بعد {days} يوم كحد أقصى."
     DEV_NOTICE = (
         "ملاحظة مهمة: هاي نسخة تجريبية. كل المحادثة بتنحفظ — بما فيها كل اللي "
         "بتكتبوه — حتى الفريق يقدر يطوّر الخدمة."
@@ -140,6 +242,33 @@ class ArabicText(Enum):
 
 
 class EnglishText(Enum):
+    QUOTA_REACHED = "We have reached today's usage limit. Please try again tomorrow."
+    DETAILS_BUTTON = "Full details"
+    DETAILS_UNAVAILABLE = "The details of that answer are no longer available. You can ask again."
+    NEXT_STEP_BUTTON = "What's my next step?"
+    NEXT_STEP_UNAVAILABLE = "The steps for that answer are no longer available. You can ask again."
+    MORE_BUTTON = "More options"
+    MORE_PROMPT = "What would you like to do?"
+    HELPED_BUTTON = "Helped me"
+    NOT_HELPED_BUTTON = "Didn't help"
+    FEEDBACK_THANKS = "Thank you! That helps us improve."
+    GENERAL_INFO = "This is general information, not legal advice. Before acting, confirm the details with the body in charge."
+    STALE_NOTE = "Some of this information was last updated in {date}. Rights change, so check that it still applies."
+    CLARIFY_PROMPT = "To give you a more precise answer: what happened? Tap a button, or write it in your own words."
+    CLARIFY_VIOLENCE = "Violence or assault"
+    CLARIFY_ACCIDENT = "Accident or injury"
+    CLARIFY_HOSTILE = "Terror/hostile act"
+    FEEDBACK_SORRY = "Thanks for being honest. You can rephrase the question or add details, and I'll try to be more precise."
+    OPENING_NOTE = "Answering in English. For another language, tap:"
+    SECTION_ENTITLEMENTS = "What you're entitled to"
+    SECTION_HOW_TO_CLAIM = "How to claim"
+    SECTION_CONTACTS = "Who to contact"
+    SECTION_CAVEATS = "Good to know"
+    TEXT_ONLY = "I can only read text messages. Could you type your question in words?"
+    NO_INFO = "I couldn't find information in the database that answers this. Try rephrasing, or add details."
+    NOT_VERIFIED = "I could not verify a sufficient answer from the available sources. Try rephrasing, or contact the support body."
+    SLOW_NOTICE = "Checking this for you, one more moment…"
+    NEW_CONVERSATION = "It has been a while since the last message, so we started a new conversation."
     QUERY_PROMPT = "What would you like to ask?"
     CONTEXT_PROMPT = "Brief description of the violent event (optional)"
     AGE = "Age"
@@ -149,14 +278,15 @@ class EnglishText(Enum):
     ANSWER = "Answer"
     NO_ANSWER = "No answer."
     SOURCES = "Sources"
-    GENERATOR_ERROR = "Answer generation failed: {error}"
+    GENERATOR_ERROR = "Something went wrong and I couldn't prepare an answer. Please try again in a moment."
     # Conversation flow.
     SKIP = "Skip"
     ASK_ANOTHER = "You can ask another question, or add details about what happened to sharpen the answer."
+    HELP_NONE = "The contact details for help from a person have not been set up in this service yet. In an emergency, contact your local emergency line."
     ADD_DETAILS = "Add details"
     SHOW_SOURCES = "Show sources"
     SOURCES_UNAVAILABLE = "The sources for that answer are no longer available."
-    EXPAND_PROMPT = "A few words about what happened, and I'll give a more precise answer."
+    EXPAND_PROMPT = "A few words about what happened, and I'll give a more precise answer. (Or type a different question.)"
     INVALID_AGE = "Please enter a valid age (a number), or tap Skip."
     WELCOME = "Hi! I'm the Eilaf chatbot — ask me about the rights of, and support for, victims of violent events."
     WELCOME_BACK = "Welcome back!"
@@ -186,7 +316,33 @@ class EnglishText(Enum):
         "The report could not be saved, and nothing was stored. "
         "You can try again later."
     )
+    # "Help from a person": asking a staff member to get back (EILAF_HANDOFF=1 only).
+    HANDOFF_BUTTON = "Get a call back"
+    HANDOFF_OFFER = "You can also ask a member of the Eilaf team to get back to you."
+    HANDOFF_EMERGENCY = "In an emergency, contact your local emergency line."
+    HANDOFF_CONSENT = (
+        "So that a team member can get back to you, we will keep what you write in the "
+        "request, the contact details you give and the conversation so far, and the Eilaf "
+        "team will see them. The request is saved only if you tap Approve. Your phone "
+        "number is not saved unless you type it."
+    )
+    HANDOFF_NEED_PROMPT = "What would you like help with? A few words, or tap Skip."
+    HANDOFF_CONTACT_PROMPT = (
+        "How can we reach you? Type a phone number or an email, and convenient times if you like."
+    )
+    HANDOFF_CONTACT_INVALID = (
+        "We couldn't find a phone number or an email here. Type one of them, or tap Cancel."
+    )
+    HANDOFF_DONE = (
+        "Your request was saved. A member of the Eilaf team will get back to you as soon as "
+        "they can. In an emergency, contact your local emergency line."
+    )
+    HANDOFF_CANCELLED = "The request was cancelled, and nothing was saved."
+    HANDOFF_FAILED = (
+        "The request could not be saved, and nothing was stored. You can try again later."
+    )
     # Shown first, and only under EILAF_ENV=dev.
+    RETENTION_NOTICE = "Conversations are deleted from the server after {days} days at most."
     DEV_NOTICE = (
         "Please note: this is a test version. The whole conversation is saved, "
         "including everything you write, so the team can develop the service."

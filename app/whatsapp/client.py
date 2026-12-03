@@ -20,6 +20,55 @@ _TIMEOUT = 30.0
 # WhatsApp caps interactive reply buttons at 3, and each title at 20 chars.
 _MAX_BUTTONS = 3
 _MAX_TITLE = 20
+# Cloud API body limits: 4096 for a text, 1024 for an interactive (button) body.
+# Text stays under with margin, like the Twilio sender's.
+MAX_TEXT = 4000
+MAX_BUTTON_BODY = 1000
+
+
+def split_text(body: str, limit: int) -> list[str]:
+    """Cut ``body`` into pieces of at most ``limit`` characters.
+
+    Breaks at the coarsest boundary that fits — blank line, line, then word — so a
+    paragraph is not cut mid-sentence. A single unbroken run longer than the limit
+    is cut hard rather than refused.
+    """
+    body = body.strip()
+    if len(body) <= limit:
+        return [body] if body else []
+    pieces: list[str] = []
+    rest = body
+    while len(rest) > limit:
+        cut = -1
+        for separator in ("\n\n", "\n", " "):
+            cut = rest.rfind(separator, 0, limit)
+            if cut > limit // 3:  # don't emit a sliver just to honour a boundary
+                break
+        if cut <= limit // 3:
+            cut = limit
+        pieces.append(rest[:cut].strip())
+        rest = rest[cut:].strip()
+    if rest:
+        pieces.append(rest)
+    return pieces
+
+
+def send_reply(to: str, body: str, buttons: Sequence[tuple[str, str]] = ()) -> None:
+    """Send a reply within Meta's size limits, splitting a long one.
+
+    Meta rejects a text over 4096 characters and a button message whose body is
+    over 1024. A long answer is therefore sent as several messages, and the
+    buttons ride on the last one (kept short enough to carry them), so the
+    user still ends on the choices.
+    """
+    if buttons:
+        *head, last = split_text(body, MAX_BUTTON_BODY) or [body]
+        for piece in head:
+            send_text(to, piece)
+        send_buttons(to, last, buttons)
+    else:
+        for piece in split_text(body, MAX_TEXT) or [body]:
+            send_text(to, piece)
 
 
 @dataclass(frozen=True)

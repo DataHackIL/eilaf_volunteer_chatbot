@@ -40,6 +40,7 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "httpx",
+    "pyjwt[crypto]",    # verifies the Cloudflare Access token (app/channels/staff_auth.py)
     # Reported conversations go to S3 (app/whatsapp/reporting). Base, not an
     # extra: the webhook server itself writes them, and the image is built with
     # a plain `uv sync --no-dev`. Costs ~90 MB of botocore.

@@ -56,3 +56,11 @@ class SQLiteUserStore(UserStore):
                 " language = excluded.language, last_seen = excluded.last_seen",
                 (key, language, today, today),
             )
+
+    def purge_older_than(self, days: int) -> int:
+        """Forget users not seen for ``days`` days; returns how many went."""
+        from datetime import UTC, datetime, timedelta
+
+        cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
+        with closing(self._connect()) as conn, conn:
+            return conn.execute("DELETE FROM users WHERE last_seen < ?", (cutoff,)).rowcount

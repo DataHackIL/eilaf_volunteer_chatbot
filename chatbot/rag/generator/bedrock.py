@@ -29,7 +29,7 @@ import os
 
 # Same unit, shared deliberately: the model tier and output cap stay a one-line
 # change in claude_api.py rather than drifting between the two Claude heads.
-from chatbot.rag.generator.claude_api import MODEL, _MAX_TOKENS, ClaudeGenerator
+from chatbot.rag.generator.claude_api import MODEL, _MAX_TOKENS, _TIMEOUT_SECONDS, ClaudeGenerator
 
 REGION_ENV = "EILAF_BEDROCK_REGION"
 MODEL_ENV = "EILAF_BEDROCK_MODEL"
@@ -139,5 +139,74 @@ class BedrockGenerator(ClaudeGenerator):
 
             # Credentials are deliberately omitted so botocore resolves the
             # instance role (or the caller's AWS_PROFILE in local dev).
-            self._client = AnthropicBedrockMantle(aws_region=self.region)
+            self._client = AnthropicBedrockMantle(aws_region=self.region, timeout=_TIMEOUT_SECONDS)
         return self._client
+
+
+    def check(self) -> str:
+        """Make one tiny real call; return the model id on success.
+
+        For the boot check and ``python -m chatbot.rag.generator.bedrock``. Raises
+        with a message that names the likely cause, since the raw errors
+        (AccessDenied naming a region nobody configured, a bare 404) do not.
+        """
+        try:
+            self._get_client().messages.create(
+                model=self.model,
+                max_tokens=1,
+                messages=[{"role": "user", "content": "ok"}],
+            )
+        except RuntimeError:
+            raise  # region / model-id configuration, already worded
+        except Exception as exc:  # noqa: BLE001 — classified below, re-raised
+            raise RuntimeError(explain_error(exc, self.model, self.region)) from exc
+        return self.model
+
+
+def explain_error(exc: Exception, model: str, region: str) -> str:
+    """Say what a Bedrock failure usually means, then quote the raw error."""
+    status = getattr(exc, "status_code", None)
+    text = str(exc)
+    low = text.lower()
+    if status in (401, 403) or "accessdenied" in low or "not authorized" in low:
+        hint = (
+            "IAM or model access: the instance role needs bedrock:InvokeModel on the inference "
+            "profile AND on the foundation model in every region it routes to, and the model must "
+            "be enabled under Bedrock > Model access in this region (see SETUP.md, Bedrock)"
+        )
+    elif status == 404 or "validationexception" in low or "model identifier" in low or "not found" in low:
+        hint = (
+            f"model id {model!r} is not served in {region}: list the real ids with "
+            f"`aws bedrock list-inference-profiles --region {region}` and pin {MODEL_ENV}"
+        )
+    elif status == 429 or "throttl" in low:
+        hint = "throttled: the account's Bedrock quota for this model is too low for the load"
+    elif "credentials" in low or "nocredentials" in low or "unable to locate" in low:
+        hint = (
+            "no AWS credentials: on EC2 attach the instance role; from Docker the metadata "
+            "service needs HttpPutResponseHopLimit=2 (SETUP.md, Bedrock)"
+        )
+    else:
+        hint = "unclassified"
+    return f"Bedrock call failed ({type(exc).__name__}): {hint}. Raw: {text[:300]}"
+
+
+def _main() -> int:
+    """``python -m chatbot.rag.generator.bedrock``: is Bedrock usable from this box?"""
+    import sys
+
+    try:
+        region = resolve_region()
+        print(f"region: {region}")
+        gen = BedrockGenerator()
+        print(f"model:  {gen.model}")
+        gen.check()
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    print("OK: Bedrock answered a 1-token request")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

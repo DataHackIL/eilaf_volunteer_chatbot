@@ -146,3 +146,72 @@ def test_language_threads_through_to_the_system_prompt():
     gen._client = fake = _FakeClient()
     gen.generate("question", DOCS, language="Arabic")
     assert "Arabic" in fake.calls[0]["system"]
+
+
+# --- operability: boot check, error wording, labels ----------------------------
+
+class _Err(Exception):
+    def __init__(self, msg, status_code=None):
+        super().__init__(msg)
+        self.status_code = status_code
+
+
+@pytest.mark.parametrize(
+    "exc,word",
+    [
+        (_Err("AccessDeniedException: not authorized", 403), "IAM or model access"),
+        (_Err("ValidationException: model identifier is invalid", 400), "list-inference-profiles"),
+        (_Err("ThrottlingException", 429), "throttled"),
+        (_Err("Unable to locate credentials"), "HttpPutResponseHopLimit"),
+        (_Err("weird"), "unclassified"),
+    ],
+)
+def test_a_failed_check_says_what_it_usually_means(monkeypatch, exc, word):
+    monkeypatch.setenv(REGION_ENV, "eu-north-1")
+    gen = BedrockGenerator()
+    gen._client = type("C", (), {"messages": type("M", (), {"create": lambda s, **k: (_ for _ in ()).throw(exc)})()})()
+    with pytest.raises(RuntimeError, match=word):
+        gen.check()
+
+
+def test_a_good_check_returns_the_model_id(monkeypatch):
+    monkeypatch.setenv(REGION_ENV, "eu-north-1")
+    gen = BedrockGenerator()
+    gen._client = _FakeClient()
+    assert gen.check() == f"eu.anthropic.{MODEL}"
+    assert gen._client.calls[0]["max_tokens"] == 1
+
+
+def test_the_client_has_a_timeout(monkeypatch):
+    import anthropic
+
+    seen = {}
+    monkeypatch.setattr(anthropic, "AnthropicBedrockMantle", lambda **kw: seen.update(kw) or object())
+    monkeypatch.setenv(REGION_ENV, "eu-north-1")
+    BedrockGenerator()._get_client()
+    assert seen["aws_region"] == "eu-north-1" and 0 < seen["timeout"] <= 120
+
+
+def test_the_build_label_survives_an_unset_region():
+    from app.whatsapp import build
+
+    stamp = build.stamp(type("P", (), {"generator": BedrockGenerator(), "documents": []})())
+    assert stamp["model"] == "BedrockGenerator(unconfigured)"
+
+
+def test_boot_check_refuses_prod_on_a_permission_failure_but_not_a_throttle(monkeypatch):
+    from app.whatsapp import config, server
+
+    class G:
+        def __init__(self, msg):
+            self.msg = msg
+
+        def check(self):
+            raise RuntimeError(self.msg)
+
+    monkeypatch.setattr(config, "IS_PROD", True)
+    with pytest.raises(RuntimeError, match="refusing to start"):
+        server._check_bedrock(G("Bedrock call failed: IAM or model access"))
+    server._check_bedrock(G("Bedrock call failed: throttled: quota"))  # only logged
+    monkeypatch.setattr(config, "IS_PROD", False)
+    server._check_bedrock(G("Bedrock call failed: IAM or model access"))  # dev: logged

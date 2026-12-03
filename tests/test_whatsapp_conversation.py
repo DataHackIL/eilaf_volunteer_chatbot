@@ -376,8 +376,13 @@ def test_a_second_question_is_not_polluted_by_the_greeting(fake_pipeline):
     assert fake_pipeline.retrieve_calls[-1]["query"] == "hi what am I entitled to?"
 
     # The opening message was consumed, not kept for every later question.
+    # A short follow-up is joined to the question before it — but not to the
+    # greeting, which is gone.
     conversation.handle_message(wa, text="and who is eligible?")
-    assert fake_pipeline.retrieve_calls[-1]["query"] == "and who is eligible?"
+    assert (
+        fake_pipeline.retrieve_calls[-1]["query"]
+        == "what am I entitled to? and who is eligible?"
+    )
 
 
 def test_language_button_switches_without_losing_the_step(fake_pipeline):
@@ -429,7 +434,7 @@ def test_keyword_as_the_very_first_message_still_reaches_the_question(fake_pipel
 
     replies = conversation.handle_message(wa, button_id="lang:ar")
     assert conversation._SESSIONS[wa].step is conversation.Step.QUERY
-    assert replies[0].body == ArabicText.QUERY_PROMPT.value
+    assert ArabicText.QUERY_PROMPT.value in replies[0].body and ArabicText.WELCOME.value in replies[0].body
     # The keyword is not mistaken for the start of a question.
     assert conversation._SESSIONS[wa].pending_query == ""
 
@@ -828,6 +833,9 @@ def test_dev_serves_on_a_rejected_token(monkeypatch):
     """Outside prod the same token only warns — offline work stays possible."""
     monkeypatch.setattr(server, "get_pipeline", lambda: None)
     monkeypatch.setattr(server.config, "IS_PROD", False)
+    # Set here rather than read from a developer's .env, so the test means the same
+    # thing on a machine (or CI runner) without one.
+    monkeypatch.setattr(server.config, "VERIFY_TOKEN", "a-token")
     monkeypatch.setattr(
         server.client,
         "check_token",
@@ -1594,3 +1602,69 @@ def test_install_log_handler_is_dev_only(monkeypatch):
         assert handler in logging.getLogger().handlers
     finally:
         logging.getLogger().removeHandler(handler)
+
+
+def test_choosing_a_language_on_the_welcome_gives_the_whole_welcome_in_it(fake_pipeline):
+    wa = "lang-from-welcome"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    body = conversation.handle_message(wa, button_id="lang:ar")[0].body
+    for part in (ArabicText.WELCOME, ArabicText.QUERY_PROMPT, ArabicText.CHANGE_LANGUAGE, ArabicText.RESTART_HINT, ArabicText.REPORT_HINT):
+        assert part.value in body  # how to restart, report and change language, not only the question
+
+
+def test_changing_language_after_an_answer_does_not_repeat_the_welcome(fake_pipeline):
+    wa = "lang-after-answer"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    body = conversation.handle_message(wa, button_id="lang:ar")[0].body
+    assert ArabicText.WELCOME.value not in body
+
+
+@pytest.mark.parametrize("text", ["9", "😀", "???", "123456789", "208123456"])
+def test_a_message_with_nothing_to_ask_is_not_sent_to_the_model(fake_pipeline, text):
+    wa = "no-question"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    calls = []
+    real = conversation.get_pipeline().retrieve
+    conversation.get_pipeline().retrieve = lambda *a, **k: calls.append(a) or real(*a, **k)
+    replies = conversation.handle_message(wa, text=text)
+    assert calls == [] and replies[0].body == HebrewText.QUERY_PROMPT.value
+
+
+@pytest.mark.parametrize("typed", ["²", "①", "٢٣", "9999999999999999999999"])
+def test_exotic_digits_never_crash_the_option_mapping(typed):
+    from app.channels import twilio_channel as tw
+
+    tw._OFFERED["whatsapp:+1"] = [("a", "A"), ("b", "B")]
+    text, button = tw.map_input("whatsapp:+1", typed, None)
+    assert button is None or button in ("a", "b")
+
+
+def test_a_tampered_button_id_with_a_superscript_number_is_not_a_server_error(fake_pipeline):
+    wa = "tamper"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    for bid in ("details:²", "next:²", "more:²", "sources:²", "fb:²:up"):
+        assert conversation.handle_message(wa, button_id=bid)
+
+
+def test_a_report_keeps_the_contact_line_but_scrubs_numbers_in_the_reason(fake_pipeline, monkeypatch):
+    saved = []
+
+    class _Store:
+        def save(self, report):
+            saved.append(report)
+            return "memory://r"
+
+    monkeypatch.setattr(conversation, "get_report_store", lambda: _Store())
+    wa = "report-scrub"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    conversation.handle_message(wa, text="דיווח")
+    conversation.handle_message(wa, button_id="report:approve")
+    conversation.handle_message(wa, text="לא נכון, התקשרו אלי 054-7654321")
+    conversation.handle_message(wa, text="dana@example.com")
+    (report,) = saved
+    assert "7654321" not in report["reason"] and report["contact"] == "dana@example.com"

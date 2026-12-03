@@ -135,3 +135,49 @@ def test_key_escaping_dest_is_refused(tmp_path):
 )
 def test_parse_s3_uri(uri, expected):
     assert parse_s3_uri(uri) == expected
+
+
+# --- mirror mode ---------------------------------------------------------------------
+
+
+def _seed(tmp_path):
+    s3 = FakeS3(OBJECTS)
+    pull_corpus(s3, URI, tmp_path)
+    return s3
+
+
+def test_mirror_deletes_what_the_bucket_dropped_but_keeps_the_cache(tmp_path):
+    _seed(tmp_path)
+    (tmp_path / "enriched/old.json").write_bytes(b"{}")
+    (tmp_path / ".embeddings").mkdir(exist_ok=True)
+    (tmp_path / ".embeddings/local-cache.npy").write_bytes(b"x")
+    (tmp_path / "__init__.py").write_text("")
+    result = pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True)
+    assert result.deleted == ["enriched/old.json"]
+    assert not (tmp_path / "enriched/old.json").exists()
+    assert (tmp_path / ".embeddings/local-cache.npy").exists() and (tmp_path / "__init__.py").exists()
+    assert (tmp_path / "raw/a.json").exists()
+
+
+def test_without_mirror_local_only_files_stay(tmp_path):
+    _seed(tmp_path)
+    (tmp_path / "enriched/old.json").write_bytes(b"{}")
+    assert pull_corpus(FakeS3(OBJECTS), URI, tmp_path).deleted == []
+    assert (tmp_path / "enriched/old.json").exists()
+
+
+def test_mirror_refuses_to_delete_most_of_the_corpus(tmp_path):
+    _seed(tmp_path)
+    for i in range(6):
+        (tmp_path / f"enriched/x{i}.json").write_bytes(b"{}")
+    with pytest.raises(RuntimeError, match="prefix looks wrong"):
+        pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True)
+    assert (tmp_path / "enriched/x0.json").exists()  # nothing was deleted
+    assert len(pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True, force=True).deleted) == 6
+
+
+def test_an_empty_prefix_never_mirrors_the_corpus_away(tmp_path):
+    _seed(tmp_path)
+    with pytest.raises(RuntimeError, match="nothing under"):
+        pull_corpus(FakeS3({}), URI, tmp_path, mirror=True)
+    assert (tmp_path / "raw/a.json").exists()

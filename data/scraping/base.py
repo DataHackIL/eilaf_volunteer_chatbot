@@ -19,6 +19,24 @@ def cite(node: dict, text: str, url: str) -> None:
         cite(child, text, url)
 
 
+def _stamp_retrieved(content: str, filename: str) -> str:
+    """Add ``retrieved_at`` (today) to a section-tree's root: when this content was
+    known current. The corpus freshness check and the "last updated" note read it."""
+    if not filename.endswith(".json"):
+        return content
+    try:
+        import datetime
+        import json
+
+        root = json.loads(content)
+        if isinstance(root, dict):
+            root["retrieved_at"] = datetime.date.today().isoformat()
+            return json.dumps(root, ensure_ascii=False, indent=2)
+    except ValueError:
+        pass
+    return content
+
+
 def clean_text(text: str) -> str:
     """``text`` with ``&nbsp;`` and zero-width marks normalised away.
 
@@ -116,6 +134,7 @@ class BaseScraper:
     def save(self, content: str, filename: str) -> None:
         """Save the formatted content to a file in the static directory."""
         self.static_dir.mkdir(parents=True, exist_ok=True)
+        content = _stamp_retrieved(content, filename)
         file_path = self.static_dir / filename
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)

@@ -19,6 +19,17 @@ _MULTIPART_CHUNK = 8 * 1024 * 1024
 class PullResult:
     downloaded: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)  # only in mirror mode
+
+
+# Local files a mirror never deletes: the embedding cache is built on this machine
+# and is not in the bucket unless someone pushed it, so treating "not in S3" as
+# "stale" would throw it away on every boot and force a full re-encode.
+_MIRROR_KEEP_PREFIXES = (".embeddings/",)
+_MIRROR_KEEP_NAMES = ("__init__.py",)
+# A mirror that would delete more than this share of what is on disk is almost
+# certainly pointed at the wrong prefix; it refuses unless forced.
+_MAX_DELETE_FRACTION = 0.5
 
 
 def parse_s3_uri(uri: str) -> tuple[str, str]:
@@ -53,7 +64,9 @@ def is_current(path: Path, size: int, etag: str) -> bool:
     return _local_etag(path, parts) == etag
 
 
-def pull_corpus(client, uri: str, dest: Path) -> PullResult:
+def pull_corpus(
+    client, uri: str, dest: Path, mirror: bool = False, force: bool = False
+) -> PullResult:
     """Download every object under ``uri`` into ``dest`` that differs locally.
 
     Downloads land in a temp file and are renamed into place, so a failure
@@ -61,6 +74,12 @@ def pull_corpus(client, uri: str, dest: Path) -> PullResult:
     owner of ``dest``: the container runs as root, and a root-owned file in the
     bind-mounted store is one the next deploy's rsync (as the SSH user) cannot
     touch.
+
+    With ``mirror`` the local copy is then made to match the bucket: a file the
+    bucket no longer has is deleted, so a document removed from S3 stops being
+    answered from. Without it the pull only adds and updates (a local-only file
+    is kept). A mirror refuses to delete more than half of what is on disk unless
+    ``force`` — a wrong prefix looks exactly like "everything was removed".
     """
     bucket, prefix = parse_s3_uri(uri)
     dest = dest.resolve()
@@ -96,4 +115,32 @@ def pull_corpus(client, uri: str, dest: Path) -> PullResult:
 
     if not result.downloaded and not result.unchanged:
         raise RuntimeError(f"nothing under {uri} — wrong URI, or no read access to it")
+    if mirror:
+        result.deleted = _mirror_deletions(dest, set(result.downloaded) | set(result.unchanged), force)
     return result
+
+
+def _mirror_deletions(dest: Path, remote: set[str], force: bool) -> list[str]:
+    """Delete local corpus files the bucket lacks; returns what was deleted."""
+    local = []
+    for path in dest.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(dest).as_posix()
+        if (
+            rel.startswith(_MIRROR_KEEP_PREFIXES)
+            or path.name in _MIRROR_KEEP_NAMES
+            or path.name.startswith(".pull-")
+            or "__pycache__" in path.parts
+        ):
+            continue
+        local.append(rel)
+    stale = sorted(set(local) - remote)
+    if stale and not force and len(stale) > _MAX_DELETE_FRACTION * len(local):
+        raise RuntimeError(
+            f"mirror would delete {len(stale)} of {len(local)} local files — the bucket "
+            "prefix looks wrong. Check EILAF_CORPUS_S3_URI, or run with --force."
+        )
+    for rel in stale:
+        (dest / rel).unlink()
+    return stale

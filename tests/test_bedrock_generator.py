@@ -58,6 +58,7 @@ class _FakeClient:
 
 # --- construction is inert -------------------------------------------------
 
+
 def test_construction_touches_nothing():
     """A caller may build every head up front; this one must stay cheap."""
     gen = BedrockGenerator()
@@ -73,6 +74,7 @@ def test_empty_contexts_short_circuits_without_any_config():
 
 
 # --- region resolution -----------------------------------------------------
+
 
 def test_missing_region_raises_and_does_not_default():
     gen = BedrockGenerator()
@@ -95,6 +97,7 @@ def test_explicit_region_beats_env(monkeypatch):
 
 
 # --- model id derivation ---------------------------------------------------
+
 
 @pytest.mark.parametrize(
     ("region", "geo"),
@@ -125,6 +128,7 @@ def test_explicit_model_beats_env(monkeypatch):
 
 # --- generation reuses the Claude head's behaviour -------------------------
 
+
 def test_generate_sends_the_resolved_model_and_records_usage():
     gen = BedrockGenerator(region="eu-north-1")
     gen._client = fake = _FakeClient("תשובה מבוססת מקורות [1]")
@@ -150,6 +154,7 @@ def test_language_threads_through_to_the_system_prompt():
 
 # --- operability: boot check, error wording, labels ----------------------------
 
+
 class _Err(Exception):
     def __init__(self, msg, status_code=None):
         super().__init__(msg)
@@ -160,7 +165,10 @@ class _Err(Exception):
     "exc,word",
     [
         (_Err("AccessDeniedException: not authorized", 403), "IAM or model access"),
-        (_Err("ValidationException: model identifier is invalid", 400), "list-inference-profiles"),
+        (
+            _Err("ValidationException: model identifier is invalid", 400),
+            "list-inference-profiles",
+        ),
         (_Err("ThrottlingException", 429), "throttled"),
         (_Err("Unable to locate credentials"), "HttpPutResponseHopLimit"),
         (_Err("weird"), "unclassified"),
@@ -169,7 +177,15 @@ class _Err(Exception):
 def test_a_failed_check_says_what_it_usually_means(monkeypatch, exc, word):
     monkeypatch.setenv(REGION_ENV, "eu-north-1")
     gen = BedrockGenerator()
-    gen._client = type("C", (), {"messages": type("M", (), {"create": lambda s, **k: (_ for _ in ()).throw(exc)})()})()
+    gen._client = type(
+        "C",
+        (),
+        {
+            "messages": type(
+                "M", (), {"create": lambda s, **k: (_ for _ in ()).throw(exc)}
+            )()
+        },
+    )()
     with pytest.raises(RuntimeError, match=word):
         gen.check()
 
@@ -186,7 +202,9 @@ def test_the_client_has_a_timeout(monkeypatch):
     import anthropic
 
     seen = {}
-    monkeypatch.setattr(anthropic, "AnthropicBedrockMantle", lambda **kw: seen.update(kw) or object())
+    monkeypatch.setattr(
+        anthropic, "AnthropicBedrockMantle", lambda **kw: seen.update(kw) or object()
+    )
     monkeypatch.setenv(REGION_ENV, "eu-north-1")
     BedrockGenerator()._get_client()
     assert seen["aws_region"] == "eu-north-1" and 0 < seen["timeout"] <= 120
@@ -195,11 +213,15 @@ def test_the_client_has_a_timeout(monkeypatch):
 def test_the_build_label_survives_an_unset_region():
     from app.whatsapp import build
 
-    stamp = build.stamp(type("P", (), {"generator": BedrockGenerator(), "documents": []})())
+    stamp = build.stamp(
+        type("P", (), {"generator": BedrockGenerator(), "documents": []})()
+    )
     assert stamp["model"] == "BedrockGenerator(unconfigured)"
 
 
-def test_boot_check_refuses_prod_on_a_permission_failure_but_not_a_throttle(monkeypatch):
+def test_boot_check_refuses_prod_on_a_permission_failure_but_not_a_throttle(
+    monkeypatch,
+):
     from app.whatsapp import config, server
 
     class G:

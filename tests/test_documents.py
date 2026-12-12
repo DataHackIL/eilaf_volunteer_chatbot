@@ -49,7 +49,9 @@ def test_ids_encode_index_path(tree):
 
 
 def test_parent_id_links_to_immediate_parent(tree):
-    by_id = {d.id: d for d in _flatten_json_tree(tree, source="src.json", merge_chars=0)}
+    by_id = {
+        d.id: d for d in _flatten_json_tree(tree, source="src.json", merge_chars=0)
+    }
 
     # Clauses point at their section; the section is top-level so has no parent.
     assert by_id["src.json#0/0"].parent_id == "src.json#0"
@@ -115,14 +117,24 @@ def test_rollup_never_merges_across_differing_tracks():
         "title": "T",
         "children": [
             {"heading": "general A", "text": "general a body", "children": []},
-            {"heading": "hostile", "text": "hostile body", "track": "hostile_acts", "children": []},
+            {
+                "heading": "hostile",
+                "text": "hostile body",
+                "track": "hostile_acts",
+                "children": [],
+            },
             {"heading": "general B", "text": "general b body", "children": []},
             {
                 "heading": "mixed section",
                 "text": "section intro",
                 "children": [
                     {"heading": "general C", "text": "general c body", "children": []},
-                    {"heading": "military", "text": "military body", "track": "military", "children": []},
+                    {
+                        "heading": "military",
+                        "text": "military body",
+                        "track": "military",
+                        "children": [],
+                    },
                 ],
             },
         ],
@@ -141,5 +153,7 @@ def test_rollup_never_merges_across_differing_tracks():
     # No chunk mixes tagged and untagged text.
     for d in docs:
         has_tagged = any(t in d.text for t in ("hostile body", "military body"))
-        has_general = any(t in d.text for t in ("general a body", "general b body", "general c body"))
+        has_general = any(
+            t in d.text for t in ("general a body", "general b body", "general c body")
+        )
         assert not (has_tagged and has_general), d.text

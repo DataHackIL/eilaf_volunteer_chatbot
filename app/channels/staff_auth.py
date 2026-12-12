@@ -26,7 +26,9 @@ logger = logging.getLogger("whatsapp.staff")
 SESSION_COOKIE = "eilaf_staff"
 SESSION_SECONDS = 8 * 3600
 _JWKS_TTL = 3600
-_JWKS_MIN_INTERVAL = 60  # a token naming an unknown key cannot make us fetch more often than this
+_JWKS_MIN_INTERVAL = (
+    60  # a token naming an unknown key cannot make us fetch more often than this
+)
 _jwks: dict = {"at": 0.0, "tried": 0.0, "keys": None}
 _lock = threading.Lock()
 
@@ -83,7 +85,9 @@ def access_email(assertion: str | None) -> str | None:
 
 
 def _sign(expires: int) -> str:
-    return hmac.new(config.STAFF_TOKEN.encode(), f"staff|{expires}".encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        config.STAFF_TOKEN.encode(), f"staff|{expires}".encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def new_session() -> str:
@@ -99,14 +103,22 @@ def session_valid(value: str | None) -> bool:
     try:
         expires_text, sig = value.split(".", 1)
         expires = int(expires_text)
-        return expires > time.time() and hmac.compare_digest(sig.encode("utf-8"), _sign(expires).encode("ascii"))
+        return expires > time.time() and hmac.compare_digest(
+            sig.encode("utf-8"), _sign(expires).encode("ascii")
+        )
     except Exception:  # noqa: BLE001 - non-ASCII, bad number, anything else
         return False
 
 
 def secret_ok(offered: str | None) -> bool:
     try:
-        return bool(offered and config.STAFF_TOKEN and hmac.compare_digest(offered.encode("utf-8"), config.STAFF_TOKEN.encode("utf-8")))
+        return bool(
+            offered
+            and config.STAFF_TOKEN
+            and hmac.compare_digest(
+                offered.encode("utf-8"), config.STAFF_TOKEN.encode("utf-8")
+            )
+        )
     except Exception:  # noqa: BLE001
         return False
 
@@ -124,7 +136,9 @@ def client_key(headers, peer: str | None) -> str:
     seen = (headers.get("Cf-Connecting-Ip") or "").strip()
     try:
         behind_proxy = peer is None or not ipaddress.ip_address(peer).is_global
-    except ValueError:  # not an address at all (a unix socket, a test client): local by nature
+    except (
+        ValueError
+    ):  # not an address at all (a unix socket, a test client): local by nature
         behind_proxy = True
     if seen and behind_proxy:
         try:
@@ -156,7 +170,9 @@ class LoginThrottle:
         with self._lock:
             recent = self._recent()
             mine = [t for t, p in recent if p == peer]
-            over = (len(mine) >= self.PER_PEER and mine[0]) or (len(recent) >= self.TOTAL and recent[0][0])
+            over = (len(mine) >= self.PER_PEER and mine[0]) or (
+                len(recent) >= self.TOTAL and recent[0][0]
+            )
             return max(0.0, over + self.WINDOW - time.time()) if over else 0.0
 
     def failed(self, peer: str) -> None:
@@ -176,8 +192,15 @@ def verified_email(headers) -> str:
     """
     assertion = headers.get("Cf-Access-Jwt-Assertion")
     email = access_email(assertion)
-    if not email and not assertion and config.TRUST_ACCESS_HEADER and not config.IS_PROD:
-        email = (headers.get("Cf-Access-Authenticated-User-Email") or "").strip().lower() or None
+    if (
+        not email
+        and not assertion
+        and config.TRUST_ACCESS_HEADER
+        and not config.IS_PROD
+    ):
+        email = (
+            headers.get("Cf-Access-Authenticated-User-Email") or ""
+        ).strip().lower() or None
     return email or ""
 
 
@@ -185,7 +208,9 @@ def is_staff(headers, cookies) -> bool:
     email = verified_email(headers)
     if email and email in config.STAFF_EMAILS:
         return True
-    if session_valid(cookies.get(SESSION_COOKIE)) or secret_ok(headers.get("X-Staff-Token")):
+    if session_valid(cookies.get(SESSION_COOKIE)) or secret_ok(
+        headers.get("X-Staff-Token")
+    ):
         return True
     # Closed unless the operator opened it on purpose, and never in prod.
     return config.STAFF_OPEN and not config.IS_PROD
@@ -209,12 +234,25 @@ def same_origin(headers) -> bool:
     try:
         parts = urlsplit(origin)
         public = urlsplit(config.PUBLIC_URL) if config.PUBLIC_URL else None
-        if parts.scheme not in ("http", "https") or not parts.netloc or parts.username or parts.password:
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.netloc
+            or parts.username
+            or parts.password
+        ):
             return False
-        if parts.path or parts.query or parts.fragment or origin.endswith(("/", "?", "#")):
+        if (
+            parts.path
+            or parts.query
+            or parts.fragment
+            or origin.endswith(("/", "?", "#"))
+        ):
             return False
         if public and public.netloc:
-            return (parts.scheme, parts.netloc.lower()) == (public.scheme, public.netloc.lower())
+            return (parts.scheme, parts.netloc.lower()) == (
+                public.scheme,
+                public.netloc.lower(),
+            )
         host = (headers.get("Host") or "").lower()
         return bool(host) and parts.netloc.lower() == host
     except ValueError:  # e.g. "http://[bad": a malformed Origin is a refusal, not a 500

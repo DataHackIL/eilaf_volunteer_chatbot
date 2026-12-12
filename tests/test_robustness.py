@@ -119,7 +119,7 @@ def test_a_failing_turn_releases_its_lock(monkeypatch):
 
 # --- the rate limiter ----------------------------------------------------------
 
-from app.channels import ratelimit, rate_limiter, twilio_channel, web  # noqa: E402
+from app.channels import ratelimit, twilio_channel, web  # noqa: E402
 
 
 def test_the_limiter_allows_up_to_the_limit_then_says_how_long_to_wait():
@@ -176,7 +176,9 @@ def test_a_flood_is_answered_429_with_retry_after(client, pipe, monkeypatch):
     codes = [_chat(client, text="שלום").status_code for _ in range(5)]
     assert codes == [200, 200, 200, 429, 429]
     blocked = _chat(client, text="שלום")
-    assert blocked.json() == {"error": "rate"} and int(blocked.headers["retry-after"]) >= 1
+    assert (
+        blocked.json() == {"error": "rate"} and int(blocked.headers["retry-after"]) >= 1
+    )
 
 
 def test_the_limit_is_per_caller_not_global(client, pipe, monkeypatch):
@@ -188,9 +190,18 @@ def test_the_limit_is_per_caller_not_global(client, pipe, monkeypatch):
     assert client.post("/chat/message", json={}, headers=two).status_code == 200
 
 
-def test_an_invented_identity_header_does_not_buy_a_fresh_allowance(client, pipe, monkeypatch):
+def test_an_invented_identity_header_does_not_buy_a_fresh_allowance(
+    client, pipe, monkeypatch
+):
     monkeypatch.setattr(config, "RATE_LIMIT_PER_MINUTE", 1)
-    codes = [client.post("/chat/message", json={}, headers={"Cf-Access-Authenticated-User-Email": f"u{i}@example.org"}).status_code for i in range(4)]
+    codes = [
+        client.post(
+            "/chat/message",
+            json={},
+            headers={"Cf-Access-Authenticated-User-Email": f"u{i}@example.org"},
+        ).status_code
+        for i in range(4)
+    ]
     assert codes == [200, 429, 429, 429]
 
 
@@ -217,7 +228,9 @@ def test_a_question_to_an_expired_session_is_answered_not_greeted(client, pipe):
     bodies = " ".join(r["body"] for r in data["replies"])
     assert "answer to מה הזכויות שלי?" in bodies
     # asked once, not "<question> <question>"
-    assert pipe.peak and all("מה הזכויות שלי? מה הזכויות שלי?" not in q for q in pipe.peak)
+    assert pipe.peak and all(
+        "מה הזכויות שלי? מה הזכויות שלי?" not in q for q in pipe.peak
+    )
 
 
 def test_the_language_is_still_read_from_that_question(client, pipe):
@@ -233,7 +246,9 @@ def test_a_live_session_is_not_reopened(client, pipe):
     first = conversation._SESSIONS[f"web:{sid}"]
     _chat(client, session=sid, text="שאלה שנייה")
     assert conversation._SESSIONS[f"web:{sid}"] is first
-    assert [t.text for t in first.transcript if t.role == "user"].count("שאלה שנייה") == 1
+    assert [t.text for t in first.transcript if t.role == "user"].count(
+        "שאלה שנייה"
+    ) == 1
 
 
 def test_under_dev_the_notice_is_shown_not_skipped(client, pipe, monkeypatch, tmp_path):
@@ -256,7 +271,9 @@ def test_the_page_is_served_with_a_locked_down_policy(client):
     # And the page really is self-contained: nothing for the policy to block.
     import re
 
-    assert not re.search(r"""(src|href)=["']https?://""", res.text.replace("href=\"' + m", ""))
+    assert not re.search(
+        r"""(src|href)=["']https?://""", res.text.replace("href=\"' + m", "")
+    )
 
 
 # --- Twilio: limit -------------------------------------------------------------
@@ -272,13 +289,23 @@ def test_a_twilio_flood_is_dropped_without_replies(client, pipe, monkeypatch):
     monkeypatch.setattr(twilio_channel, "send_text", lambda to, body: sent.append(body))
     twilio_channel._SEEN.clear()
     for n in range(4):
-        params = {"From": "whatsapp:+972500000009", "Body": "שלום", "MessageSid": f"SM{n}"}
+        params = {
+            "From": "whatsapp:+972500000009",
+            "Body": "שלום",
+            "MessageSid": f"SM{n}",
+        }
         sig = twilio_channel.compute_signature(
-            "tok", "https://bot.example.org/twilio/webhook", {k: [v] for k, v in params.items()}
+            "tok",
+            "https://bot.example.org/twilio/webhook",
+            {k: [v] for k, v in params.items()},
         )
         res = client.post(
-            "/twilio/webhook", content=urlencode(params),
-            headers={"Content-Type": "application/x-www-form-urlencoded", "X-Twilio-Signature": sig},
+            "/twilio/webhook",
+            content=urlencode(params),
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "X-Twilio-Signature": sig,
+            },
         )
         assert res.status_code == 200  # always acknowledged, so Twilio does not retry
     # Two messages got through (the welcome, then an answer and its follow-up =
@@ -289,15 +316,21 @@ def test_a_twilio_flood_is_dropped_without_replies(client, pipe, monkeypatch):
 # --- the report flow, end to end through the browser channel -------------------
 
 
-def test_a_conversation_can_be_reported_from_the_browser(client, pipe, monkeypatch, tmp_path):
+def test_a_conversation_can_be_reported_from_the_browser(
+    client, pipe, monkeypatch, tmp_path
+):
     import json
 
     monkeypatch.setattr(config, "REPORT_DIR", str(tmp_path))
     monkeypatch.setattr(config, "REPORT_BUCKET", "")
     from app.whatsapp import reporting
 
-    monkeypatch.setattr(reporting, "get_report_store", lambda: reporting.LocalReportStore(tmp_path))
-    monkeypatch.setattr(conversation, "get_report_store", lambda: reporting.LocalReportStore(tmp_path))
+    monkeypatch.setattr(
+        reporting, "get_report_store", lambda: reporting.LocalReportStore(tmp_path)
+    )
+    monkeypatch.setattr(
+        conversation, "get_report_store", lambda: reporting.LocalReportStore(tmp_path)
+    )
 
     sid = _chat(client).json()["session"]
     _chat(client, session=sid, text="מה הזכויות שלי?")
@@ -305,7 +338,11 @@ def test_a_conversation_can_be_reported_from_the_browser(client, pipe, monkeypat
     buttons = [b for r in consent["replies"] for b in r["buttons"]]
     assert {b["id"] for b in buttons} >= {"report:approve", "report:cancel"}
     # Typing "yes" is not consent; only the button is.
-    assert "report:approve" in {b["id"] for r in _chat(client, session=sid, text="כן").json()["replies"] for b in r["buttons"]}
+    assert "report:approve" in {
+        b["id"]
+        for r in _chat(client, session=sid, text="כן").json()["replies"]
+        for b in r["buttons"]
+    }
     _chat(client, session=sid, button_id="report:approve")
     _chat(client, session=sid, text="התשובה לא מדויקת")
     done = _chat(client, session=sid, text="tester@example.org").json()

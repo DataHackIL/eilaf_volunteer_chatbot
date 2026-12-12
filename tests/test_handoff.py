@@ -1,4 +1,4 @@
-""""Help from a person" → a request for a staff member to get back (EILAF_HANDOFF=1):
+""" "Help from a person" → a request for a staff member to get back (EILAF_HANDOFF=1):
 saved only on an explicit approval, only with a way to reach the person, never with the
 channel's own id, kept out of the conversation transcript, and listed for staff only."""
 
@@ -63,7 +63,9 @@ class Chat:
         self.sid = client.post("/chat/message", json={}).json()["session"]
 
     def send(self, **kw):
-        return self.client.post("/chat/message", json={"session": self.sid, **kw}).json()["replies"]
+        return self.client.post(
+            "/chat/message", json={"session": self.sid, **kw}
+        ).json()["replies"]
 
     def buttons(self, replies):
         return [b["id"] for r in replies for b in (r.get("buttons") or [])]
@@ -71,15 +73,23 @@ class Chat:
 
 def _requests(tmp_path):
     path = tmp_path / "help" / "requests.jsonl"
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    return (
+        [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+        if path.exists()
+        else []
+    )
 
 
 def test_help_offers_a_call_back_only_when_the_handoff_is_on(client, monkeypatch):
     chat = Chat(client)
     replies = chat.send(button_id="help")
     assert "handoff" in chat.buttons(replies)
-    assert "חירום" in replies[0]["body"]  # no contact line: the emergency pointer, never a made-up number
-    monkeypatch.setattr(config, "SUPPORT_TEXT", {"he": "קו סיוע: 123", "ar": "", "en": ""})
+    assert (
+        "חירום" in replies[0]["body"]
+    )  # no contact line: the emergency pointer, never a made-up number
+    monkeypatch.setattr(
+        config, "SUPPORT_TEXT", {"he": "קו סיוע: 123", "ar": "", "en": ""}
+    )
     assert "קו סיוע: 123" in chat.send(button_id="help")[0]["body"]
 
     monkeypatch.setattr(config, "HANDOFF", False)
@@ -89,15 +99,21 @@ def test_help_offers_a_call_back_only_when_the_handoff_is_on(client, monkeypatch
     assert chat.buttons(chat.send(button_id="handoff")) == []
 
 
-def test_the_whole_request_is_saved_with_what_the_person_gave_and_nothing_else(client, _env):
+def test_the_whole_request_is_saved_with_what_the_person_gave_and_nothing_else(
+    client, _env
+):
     chat = Chat(client)
     chat.send(text="מה מגיע לי אחרי פציעה קשה בעבודה")
     consent = chat.send(button_id="handoff")
     assert set(chat.buttons(consent)) == {"handoff:approve", "handoff:cancel"}
-    assert chat.send(text="כן")[0]["body"] == consent[0]["body"]  # typed text is not consent
+    assert (
+        chat.send(text="כן")[0]["body"] == consent[0]["body"]
+    )  # typed text is not consent
     chat.send(button_id="handoff:approve")
     chat.send(text="אני צריכה עזרה במילוי הטופס")
-    again = chat.send(text="תחזרו אליי מחר")  # no phone, no email: asked again, with the way out
+    again = chat.send(
+        text="תחזרו אליי מחר"
+    )  # no phone, no email: asked again, with the way out
     assert chat.buttons(again) == ["handoff:cancel"] and not _requests(_env)
     done = chat.send(text="050-1234567, אחרי 16:00")
     assert "יחזור אליכם" in done[0]["body"]
@@ -109,11 +125,15 @@ def test_the_whole_request_is_saved_with_what_the_person_gave_and_nothing_else(c
     assert req["question"] == "מה מגיע לי אחרי פציעה קשה בעבודה"
     assert chat.sid not in json.dumps(req)  # never the channel's own id
     texts = [t["text"] for t in req["turns"]]
-    assert "מה מגיע לי אחרי פציעה קשה בעבודה" in texts and "כן" not in texts  # the conversation, not the exchange
+    assert (
+        "מה מגיע לי אחרי פציעה קשה בעבודה" in texts and "כן" not in texts
+    )  # the conversation, not the exchange
 
     # The exchange (and the contact typed in it) stays out of the conversation that goes on.
     session = conversation._SESSIONS[f"web:{chat.sid}"]
-    assert not any("050-1234567" in t.text or "טופס" in t.text for t in session.transcript)
+    assert not any(
+        "050-1234567" in t.text or "טופס" in t.text for t in session.transcript
+    )
     assert session.step is conversation.Step.QUERY and session.handoff is None
 
 
@@ -127,7 +147,9 @@ def test_cancel_at_any_point_saves_nothing(client, _env):
     assert _requests(_env) == []
 
 
-def test_a_storage_failure_is_said_plainly_and_leaves_the_person_in_the_flow(client, monkeypatch, _env):
+def test_a_storage_failure_is_said_plainly_and_leaves_the_person_in_the_flow(
+    client, monkeypatch, _env
+):
     def boom(**kw):
         raise OSError("disk full")
 
@@ -149,21 +171,47 @@ def test_staff_alone_see_and_handle_the_requests(client, monkeypatch, _env):
 
     for path in ("/chat/help", "/chat/help/list"):
         assert client.get(path).status_code == 404
-    assert client.post("/chat/help/update", json={"id": "abcd1234", "status": "closed"}).status_code == 404
+    assert (
+        client.post(
+            "/chat/help/update", json={"id": "abcd1234", "status": "closed"}
+        ).status_code
+        == 404
+    )
 
     monkeypatch.setattr(config, "STAFF_OPEN", True)
     assert "בקשות לעזרה מאדם" in client.get("/chat/help").text
     data = client.get("/chat/help/list").json()
     assert data["enabled"] is True
     [req] = data["requests"]
-    assert req["status"] == "new" and req["contact"] == "me@example.org" and req["need"] is None
-    ok = client.post("/chat/help/update", json={"id": req["id"], "status": "contacted", "owner": "רוויה", "note": "דיברנו"})
+    assert (
+        req["status"] == "new"
+        and req["contact"] == "me@example.org"
+        and req["need"] is None
+    )
+    ok = client.post(
+        "/chat/help/update",
+        json={
+            "id": req["id"],
+            "status": "contacted",
+            "owner": "רוויה",
+            "note": "דיברנו",
+        },
+    )
     assert ok.json() == {"ok": True}
     client.post("/chat/help/update", json={"id": req["id"], "status": "closed"})
     [req] = client.get("/chat/help/list").json()["requests"]
-    assert (req["status"], req["owner"], req["note"]) == ("closed", "רוויה", "דיברנו")  # later fields win, earlier stay
+    assert (req["status"], req["owner"], req["note"]) == (
+        "closed",
+        "רוויה",
+        "דיברנו",
+    )  # later fields win, earlier stay
     assert handoff.open_count() == 0
-    assert client.post("/chat/help/update", json={"id": req["id"], "status": "lost"}).status_code == 422
+    assert (
+        client.post(
+            "/chat/help/update", json={"id": req["id"], "status": "lost"}
+        ).status_code
+        == 422
+    )
 
 
 def test_contacts_and_channels():
@@ -183,11 +231,22 @@ def test_retention_trims_old_requests_and_events(_env):
     folder = _env / "help"
     folder.mkdir()
     (folder / "requests.jsonl").write_text(
-        json.dumps({"id": "aaaa1111", "at": old, "contact": "050-1111111"}) + "\n"
-        + json.dumps({"id": "bbbb2222", "at": datetime.now(UTC).isoformat(), "contact": "050-2222222"}) + "\n",
+        json.dumps({"id": "aaaa1111", "at": old, "contact": "050-1111111"})
+        + "\n"
+        + json.dumps(
+            {
+                "id": "bbbb2222",
+                "at": datetime.now(UTC).isoformat(),
+                "contact": "050-2222222",
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
-    (folder / "events.jsonl").write_text(json.dumps({"id": "aaaa1111", "at": old, "status": "closed"}) + "\n", encoding="utf-8")
+    (folder / "events.jsonl").write_text(
+        json.dumps({"id": "aaaa1111", "at": old, "status": "closed"}) + "\n",
+        encoding="utf-8",
+    )
     result = retention.purge_directory(_env, 90)
     assert result.records == 2
     assert [r["id"] for r in handoff.read_requests()] == ["bbbb2222"]

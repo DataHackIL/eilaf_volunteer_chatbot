@@ -103,10 +103,15 @@ def test_sessions_are_independent(client):
     _chat(client, session=first, text="שאלה")
     assert f"web:{first}" in conversation._SESSIONS
     assert f"web:{second}" in conversation._SESSIONS
-    assert conversation._SESSIONS[f"web:{first}"] is not conversation._SESSIONS[f"web:{second}"]
+    assert (
+        conversation._SESSIONS[f"web:{first}"]
+        is not conversation._SESSIONS[f"web:{second}"]
+    )
 
 
-@pytest.mark.parametrize("bad", ["", "short", "has space in it 0123456789", "../../etc/passwd" * 3])
+@pytest.mark.parametrize(
+    "bad", ["", "short", "has space in it 0123456789", "../../etc/passwd" * 3]
+)
 def test_a_malformed_session_id_is_replaced_not_used(client, bad):
     data = _chat(client, session=bad, text="שאלה").json()
     assert data["session"] != bad and web._SESSION_ID.fullmatch(data["session"])
@@ -137,7 +142,9 @@ def test_a_failure_is_reported_without_leaking_it(client, monkeypatch):
 
 
 def test_the_page_is_escaped_not_trusted():
-    html = (Path(web.__file__).parent / "static" / "chat.html").read_text(encoding="utf-8")
+    html = (Path(web.__file__).parent / "static" / "chat.html").read_text(
+        encoding="utf-8"
+    )
     # Bot text reaches innerHTML only through format(), which escapes first.
     # Bot text reaches innerHTML only through format(), which escapes first.
     assert "function esc(" in html and "b.innerHTML = html" in html
@@ -154,7 +161,9 @@ def test_web_is_404_when_the_channel_is_off(client, monkeypatch):
 
 
 def _sign(params: dict[str, str], url: str = f"{PUBLIC}/twilio/webhook") -> str:
-    return twilio_channel.compute_signature(TOKEN, url, {k: [v] for k, v in params.items()})
+    return twilio_channel.compute_signature(
+        TOKEN, url, {k: [v] for k, v in params.items()}
+    )
 
 
 def _post(client, params: dict[str, str], signature: str | None = None):
@@ -171,9 +180,17 @@ def _post(client, params: dict[str, str], signature: str | None = None):
 def test_the_signature_matches_twilios_own_validator():
     twilio_request_validator = pytest.importorskip("twilio.request_validator")
     validator = twilio_request_validator.RequestValidator(TOKEN)
-    params = {"From": USER, "Body": "שלום", "MessageSid": "SM1", "To": "whatsapp:+1", "Empty": ""}
+    params = {
+        "From": USER,
+        "Body": "שלום",
+        "MessageSid": "SM1",
+        "To": "whatsapp:+1",
+        "Empty": "",
+    }
     url = f"{PUBLIC}/twilio/webhook"
-    ours = twilio_channel.compute_signature(TOKEN, url, {k: [v] for k, v in params.items()})
+    ours = twilio_channel.compute_signature(
+        TOKEN, url, {k: [v] for k, v in params.items()}
+    )
     assert ours == validator.compute_signature(url, params)
     assert validator.validate(url, params, ours)
 
@@ -182,13 +199,22 @@ def test_the_signature_follows_the_published_algorithm():
     # Independent of both implementations above: the algorithm, written out.
     params = {"B": "2", "A": "1"}
     data = "https://x.test/hook" + "A1" + "B2"
-    want = base64.b64encode(hmac.new(b"tok", data.encode(), hashlib.sha1).digest()).decode()
-    assert twilio_channel.compute_signature("tok", "https://x.test/hook", {k: [v] for k, v in params.items()}) == want
+    want = base64.b64encode(
+        hmac.new(b"tok", data.encode(), hashlib.sha1).digest()
+    ).decode()
+    assert (
+        twilio_channel.compute_signature(
+            "tok", "https://x.test/hook", {k: [v] for k, v in params.items()}
+        )
+        == want
+    )
 
 
 def test_an_unsigned_or_forged_webhook_is_refused(client, monkeypatch):
     sent = []
-    monkeypatch.setattr(twilio_channel, "send_text", lambda to, body: sent.append((to, body)))
+    monkeypatch.setattr(
+        twilio_channel, "send_text", lambda to, body: sent.append((to, body))
+    )
     params = {"From": USER, "Body": "שלום", "MessageSid": "SM1"}
     assert _post(client, params, signature="").status_code == 403
     assert _post(client, params, signature="forged").status_code == 403
@@ -205,12 +231,24 @@ def test_a_webhook_with_no_token_configured_refuses_everyone(client, monkeypatch
     monkeypatch.setattr(config, "TWILIO_AUTH_TOKEN", "")
     params = {"From": USER, "Body": "שלום", "MessageSid": "SM1"}
     assert _post(client, params, signature="").status_code == 403
-    assert _post(client, params, signature=twilio_channel.compute_signature("", f"{PUBLIC}/twilio/webhook", {k: [v] for k, v in params.items()})).status_code == 403
+    assert (
+        _post(
+            client,
+            params,
+            signature=twilio_channel.compute_signature(
+                "", f"{PUBLIC}/twilio/webhook", {k: [v] for k, v in params.items()}
+            ),
+        ).status_code
+        == 403
+    )
 
 
 def test_twilio_is_404_when_the_channel_is_off(client, monkeypatch):
     monkeypatch.setattr(config, "CHANNELS", frozenset({"web"}))
-    assert _post(client, {"From": USER, "Body": "x", "MessageSid": "SM1"}).status_code == 404
+    assert (
+        _post(client, {"From": USER, "Body": "x", "MessageSid": "SM1"}).status_code
+        == 404
+    )
 
 
 # --- Twilio: conversation -----------------------------------------------------
@@ -219,7 +257,9 @@ def test_twilio_is_404_when_the_channel_is_off(client, monkeypatch):
 @pytest.fixture
 def outbox(monkeypatch):
     sent: list[tuple[str, str]] = []
-    monkeypatch.setattr(twilio_channel, "send_text", lambda to, body: sent.append((to, body)))
+    monkeypatch.setattr(
+        twilio_channel, "send_text", lambda to, body: sent.append((to, body))
+    )
     return sent
 
 
@@ -287,7 +327,10 @@ def test_a_failing_conversation_does_not_break_the_ack(client, outbox, monkeypat
         raise RuntimeError("model down")
 
     monkeypatch.setattr(twilio_channel, "handle_message", boom)
-    assert _post(client, {"From": USER, "Body": "x", "MessageSid": "SM9"}).status_code == 200
+    assert (
+        _post(client, {"From": USER, "Body": "x", "MessageSid": "SM9"}).status_code
+        == 200
+    )
     # The ack is unaffected, and the user is told something went wrong rather than
     # being left in silence.
     assert len(outbox) == 1 and "השתבש" in outbox[0][1]
@@ -312,7 +355,10 @@ def test_long_text_is_split_under_twilios_limit():
 
 def test_an_unbroken_run_is_cut_hard_rather_than_dropped():
     pieces = twilio_channel.split_body("x" * 4000)
-    assert "".join(pieces) == "x" * 4000 and max(map(len, pieces)) <= twilio_channel.MAX_BODY
+    assert (
+        "".join(pieces) == "x" * 4000
+        and max(map(len, pieces)) <= twilio_channel.MAX_BODY
+    )
 
 
 def test_short_and_empty_text():
@@ -333,15 +379,23 @@ def test_send_text_posts_to_the_messages_api(monkeypatch):
 
     monkeypatch.setattr(twilio_channel.httpx, "post", fake_post)
     twilio_channel.send_text(USER, "hello")
-    assert seen["url"] == "https://api.twilio.com/2010-04-01/Accounts/ACtest/Messages.json"
+    assert (
+        seen["url"] == "https://api.twilio.com/2010-04-01/Accounts/ACtest/Messages.json"
+    )
     assert seen["auth"] == ("ACtest", TOKEN)
-    assert seen["data"] == {"From": "whatsapp:+14155238886", "To": USER, "Body": "hello"}
+    assert seen["data"] == {
+        "From": "whatsapp:+14155238886",
+        "To": USER,
+        "Body": "hello",
+    }
 
 
 def test_a_twilio_error_says_why(monkeypatch):
     def fake_post(url, **kwargs):
         return httpx.Response(
-            400, request=httpx.Request("POST", url), text='{"code": 63015, "message": "not joined"}'
+            400,
+            request=httpx.Request("POST", url),
+            text='{"code": 63015, "message": "not joined"}',
         )
 
     monkeypatch.setattr(twilio_channel.httpx, "post", fake_post)
@@ -370,16 +424,30 @@ def test_a_web_only_instance_needs_no_meta_or_twilio_settings(wired, monkeypatch
 def test_the_default_channel_is_still_meta_and_still_checked(wired, monkeypatch):
     monkeypatch.setattr(config, "CHANNELS", frozenset({"meta"}))
     names = " ".join(config.wiring_problems())
-    for setting in ("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_VERIFY_TOKEN"):
+    for setting in (
+        "WHATSAPP_ACCESS_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID",
+        "WHATSAPP_VERIFY_TOKEN",
+    ):
         assert setting in names
 
 
 def test_twilio_names_every_missing_setting(wired, monkeypatch):
     monkeypatch.setattr(config, "CHANNELS", frozenset({"twilio"}))
-    for name in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM", "PUBLIC_URL"):
+    for name in (
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_WHATSAPP_FROM",
+        "PUBLIC_URL",
+    ):
         monkeypatch.setattr(config, name, "")
     problems = " ".join(config.wiring_problems())
-    for setting in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM", "EILAF_PUBLIC_URL"):
+    for setting in (
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_WHATSAPP_FROM",
+        "EILAF_PUBLIC_URL",
+    ):
         assert setting in problems
     assert "WHATSAPP_ACCESS_TOKEN" not in problems  # Meta is not on
 
@@ -401,7 +469,9 @@ def test_prod_without_meta_does_not_demand_the_meta_app_secret(wired, monkeypatc
     monkeypatch.setattr(config, "REPORT_BUCKET", "bucket")
     monkeypatch.setattr(config, "STAFF_TOKEN", "t")
     monkeypatch.setattr(config, "STAFF_OPEN", False)
-    monkeypatch.setattr(config, "SUPPORT_TEXT", {"he": "טלפון", "ar": "هاتف", "en": "phone"})
+    monkeypatch.setattr(
+        config, "SUPPORT_TEXT", {"he": "טלפון", "ar": "هاتف", "en": "phone"}
+    )
     assert config.wiring_problems() == []
 
 
@@ -417,11 +487,21 @@ def test_feedback_is_stored_with_what_it_was_about(client, monkeypatch, tmp_path
     res = client.post(
         "/chat/feedback",
         headers={"Cf-Access-Authenticated-User-Email": "tester@example.org"},
-        json={"session": "abcdef0123456789xyz", "rating": "down", "note": "חסר סכום",
-              "question": "כמה מגיע?", "answer": "תשובה", "lang": "he"},
+        json={
+            "session": "abcdef0123456789xyz",
+            "rating": "down",
+            "note": "חסר סכום",
+            "question": "כמה מגיע?",
+            "answer": "תשובה",
+            "lang": "he",
+        },
     )
     assert res.status_code == 200
-    (line,) = (tmp_path / "feedback" / "feedback.jsonl").read_text(encoding="utf-8").splitlines()
+    (line,) = (
+        (tmp_path / "feedback" / "feedback.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    )
     import json
 
     record = json.loads(line)
@@ -442,7 +522,12 @@ def test_feedback_lines_accumulate(client, monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "payload",
-    [{"rating": "maybe"}, {}, {"rating": "up", "note": "x" * 1001}, {"rating": "up", "answer": "x" * 20001}],
+    [
+        {"rating": "maybe"},
+        {},
+        {"rating": "up", "note": "x" * 1001},
+        {"rating": "up", "answer": "x" * 20001},
+    ],
 )
 def test_bad_feedback_is_refused(client, monkeypatch, tmp_path, payload):
     monkeypatch.setattr(config, "REPORT_DIR", str(tmp_path))
@@ -450,7 +535,9 @@ def test_bad_feedback_is_refused(client, monkeypatch, tmp_path, payload):
     assert not (tmp_path / "feedback").exists()
 
 
-def test_feedback_that_cannot_be_stored_is_an_error_not_a_crash(client, monkeypatch, tmp_path):
+def test_feedback_that_cannot_be_stored_is_an_error_not_a_crash(
+    client, monkeypatch, tmp_path
+):
     blocker = tmp_path / "file"
     blocker.write_text("not a directory")
     monkeypatch.setattr(config, "REPORT_DIR", str(blocker))

@@ -65,6 +65,7 @@ def build_system(language: str = "Hebrew") -> str:
         "you can only help with victims' rights and support, in a [[SUMMARY]] alone."
     )
 
+
 # Returned directly (no API call) when retrieval produced nothing to ground on.
 NO_CONTEXT = "לא נמצא מידע רלוונטי לשאלה במאגר."
 

@@ -63,4 +63,6 @@ class SQLiteUserStore(UserStore):
 
         cutoff = (datetime.now(UTC) - timedelta(days=days)).date().isoformat()
         with closing(self._connect()) as conn, conn:
-            return conn.execute("DELETE FROM users WHERE last_seen < ?", (cutoff,)).rowcount
+            return conn.execute(
+                "DELETE FROM users WHERE last_seen < ?", (cutoff,)
+            ).rowcount

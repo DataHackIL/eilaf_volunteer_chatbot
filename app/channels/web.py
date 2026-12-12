@@ -20,10 +20,9 @@ import io
 import json
 import logging
 import re
-import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -34,7 +33,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.channels import preview, rate_limiter, require_channel, staff_auth
 from app.whatsapp import build, config, handoff, pii, retention, stats
-from app.whatsapp.conversation import ask_first, handle_message, is_live, support_report, take_trace
+from app.whatsapp.conversation import (
+    ask_first,
+    handle_message,
+    is_live,
+    support_report,
+    take_trace,
+)
 
 logger = logging.getLogger("web")
 
@@ -53,12 +58,16 @@ def is_staff(request: Request) -> bool:
 
 def require_staff(request: Request) -> None:
     if not is_staff(request):
-        raise HTTPException(status_code=404)  # not 403: the screen's existence is not advertised
+        raise HTTPException(
+            status_code=404
+        )  # not 403: the screen's existence is not advertised
 
 
 def _page_html(staff: bool) -> str:
     html = _PAGE.read_text(encoding="utf-8")
     return html.replace(_STAFF_MARK, "window.__STAFF__ = true;", 1) if staff else html
+
+
 # The id comes from the browser, so it is checked rather than trusted: anything
 # that is not a plain token gets a fresh one instead of being used as a key.
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
@@ -88,7 +97,9 @@ def _client_key(request: Request) -> str:
     screen no Access login has been done, so the caller could invent a new one per request
     and never be limited.
     """
-    return staff_auth.client_key(request.headers, request.client.host if request.client else None)
+    return staff_auth.client_key(
+        request.headers, request.client.host if request.client else None
+    )
 
 
 def _too_many(wait: float) -> JSONResponse:
@@ -118,7 +129,9 @@ async def page() -> HTMLResponse:
     return HTMLResponse(_page_html(False), headers=_PAGE_HEADERS)
 
 
-@router.get("/staff", response_class=HTMLResponse, dependencies=[Depends(require_staff)])
+@router.get(
+    "/staff", response_class=HTMLResponse, dependencies=[Depends(require_staff)]
+)
 async def staff_page() -> HTMLResponse:
     """The same chat with the test tools: channel previews, sources of each answer,
     saving cases, the checklist. Staff only."""
@@ -160,10 +173,20 @@ async def staff_login(request: Request) -> Response:
     offered = (parse_qs(body).get("token") or [""])[0]
     if not staff_auth.secret_ok(offered):
         staff_auth.login_throttle.failed(peer)
-        return HTMLResponse(_LOGIN_FORM.replace("%ERR%", '<p class="err" role="alert">הקוד שגוי.</p>'), status_code=401, headers=_PAGE_HEADERS)
+        return HTMLResponse(
+            _LOGIN_FORM.replace("%ERR%", '<p class="err" role="alert">הקוד שגוי.</p>'),
+            status_code=401,
+            headers=_PAGE_HEADERS,
+        )
     res = RedirectResponse("/staff", status_code=303)
-    res.set_cookie(staff_auth.SESSION_COOKIE, staff_auth.new_session(), httponly=True, samesite="strict",
-                   secure=config.IS_PROD, max_age=staff_auth.SESSION_SECONDS)
+    res.set_cookie(
+        staff_auth.SESSION_COOKIE,
+        staff_auth.new_session(),
+        httponly=True,
+        samesite="strict",
+        secure=config.IS_PROD,
+        max_age=staff_auth.SESSION_SECONDS,
+    )
     return res
 
 
@@ -174,7 +197,12 @@ async def staff_logout(request: Request) -> Response:
     if not staff_auth.same_origin(request.headers):
         raise HTTPException(status_code=403)
     res = JSONResponse({"ok": True})
-    res.delete_cookie(staff_auth.SESSION_COOKIE, httponly=True, samesite="strict", secure=config.IS_PROD)
+    res.delete_cookie(
+        staff_auth.SESSION_COOKIE,
+        httponly=True,
+        samesite="strict",
+        secure=config.IS_PROD,
+    )
     return res
 
 
@@ -201,14 +229,20 @@ async def message(incoming: Incoming, request: Request) -> JSONResponse:
             call = (handle_message, wa_id, text, incoming.button_id)
         # Retrieval plus an LLM call: blocking, so off the event loop.
         replies = await asyncio.wait_for(run_in_threadpool(*call), _TURN_TIMEOUT)
-    except asyncio.TimeoutError:
-        logger.error("web chat turn still running after %.0fs (session %s…)", _TURN_TIMEOUT, session[:6])
+    except TimeoutError:
+        logger.error(
+            "web chat turn still running after %.0fs (session %s…)",
+            _TURN_TIMEOUT,
+            session[:6],
+        )
         return JSONResponse({"session": session, "error": "timeout"}, status_code=504)
     except Exception:  # noqa: BLE001 — report to the page, keep the server up
         logger.exception("web chat failed for session %s…", session[:6])
         return JSONResponse({"session": session, "error": "failed"}, status_code=500)
     logger.info("web turn %.1fs (session %s…)", time.monotonic() - started, session[:6])
-    staff = await run_in_threadpool(is_staff, request)  # may fetch the team's keys: off the event loop
+    staff = await run_in_threadpool(
+        is_staff, request
+    )  # may fetch the team's keys: off the event loop
     trace = None
     if staff:
         trace = take_trace(wa_id)
@@ -216,7 +250,9 @@ async def message(incoming: Incoming, request: Request) -> JSONResponse:
             # May run the embedder (non-Hebrew answers): off the event loop.
             trace["support"] = await run_in_threadpool(support_report, trace)
     else:
-        take_trace(wa_id)  # drop it: a later staff read must not find a public user's trace
+        take_trace(
+            wa_id
+        )  # drop it: a later staff read must not find a public user's trace
     return JSONResponse(
         {
             "session": session,
@@ -289,7 +325,7 @@ async def feedback(item: Feedback, request: Request) -> JSONResponse:
     if wait:
         return _too_many(wait)
     record = {
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
         # Set by Cloudflare Access after login; says who tested, not who is trusted.
         "who": staff_auth.verified_email(request.headers),
         "session": (item.session or "")[:8],
@@ -328,7 +364,9 @@ class Case(BaseModel):
     retrieve_ms: int | None = Field(default=None, ge=0, le=10_000_000)
     generate_ms: int | None = Field(default=None, ge=0, le=10_000_000)
     # 1-5 per dimension, on top of the verdict: an answer can be accurate yet too long.
-    ratings: dict[Literal["accurate", "complete", "clear", "tone"], int] = Field(default_factory=dict)
+    ratings: dict[Literal["accurate", "complete", "clear", "tone"], int] = Field(
+        default_factory=dict
+    )
     # The id of the checklist scenario this case came from (see chat.html), if any.
     scenario: str | None = Field(default=None, max_length=40)
     # What the grounding check did to this answer (before / after, each removed figure
@@ -336,7 +374,10 @@ class Case(BaseModel):
     grounding: dict | None = None
     # The guided questions. "unsure" is an answer: a reviewer who cannot tell should not
     # have to pick between right and wrong.
-    checklist: dict[Literal["answers", "supported", "condition_missing", "next_step_clear"], Literal["yes", "no", "unsure"]] = Field(default_factory=dict)
+    checklist: dict[
+        Literal["answers", "supported", "condition_missing", "next_step_clear"],
+        Literal["yes", "no", "unsure"],
+    ] = Field(default_factory=dict)
     # What the answer should have said, in the reviewer's words.
     expected: str = Field(default="", max_length=1000)
 
@@ -387,7 +428,7 @@ async def save_case(item: Case, request: Request) -> JSONResponse:
         return _too_many(wait)
     record = {
         "id": uuid.uuid4().hex[:10],
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "who": staff_auth.verified_email(request.headers),
         "session": (item.session or "")[:8],
         "build": build.label(),
@@ -442,7 +483,14 @@ def _read_events() -> dict[str, dict]:
                 continue
             if isinstance(ev, dict) and ev.get("id"):
                 cur = state.setdefault(ev["id"], {})
-                cur.update({k: v for k, v in ev.items() if k in ("status", "severity", "owner", "fix", "retest") and v is not None})
+                cur.update(
+                    {
+                        k: v
+                        for k, v in ev.items()
+                        if k in ("status", "severity", "owner", "fix", "retest")
+                        and v is not None
+                    }
+                )
                 cur["updated_at"] = ev.get("at")
     return state
 
@@ -453,7 +501,7 @@ async def triage_case(item: Triage, request: Request) -> JSONResponse:
     if wait:
         return _too_many(wait)
     record = {
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "by": staff_auth.verified_email(request.headers),
         **{k: v for k, v in item.model_dump().items() if v is not None},
     }
@@ -469,7 +517,27 @@ async def triage_case(item: Triage, request: Request) -> JSONResponse:
 
 
 _RATING_COLUMNS = ("rate_accurate", "rate_complete", "rate_clear", "rate_tone")
-_CSV_COLUMNS = ("id", "at", "who", "build", "status", "severity", "owner", "verdict", "expected", "checklist", "question", "answer", "note", "sources", "lang", "retrieve_ms", "generate_ms", "scenario", *_RATING_COLUMNS)
+_CSV_COLUMNS = (
+    "id",
+    "at",
+    "who",
+    "build",
+    "status",
+    "severity",
+    "owner",
+    "verdict",
+    "expected",
+    "checklist",
+    "question",
+    "answer",
+    "note",
+    "sources",
+    "lang",
+    "retrieve_ms",
+    "generate_ms",
+    "scenario",
+    *_RATING_COLUMNS,
+)
 
 
 def _safe_cell(value) -> str:
@@ -495,7 +563,9 @@ def cases_csv() -> str:
             if not isinstance(record, dict):
                 continue  # nor a line that is valid JSON but not a case ("null", "[]")
             record["sources"] = " | ".join(record.get("sources") or [])
-            record["checklist"] = " ".join(f"{k}={v}" for k, v in (record.get("checklist") or {}).items())
+            record["checklist"] = " ".join(
+                f"{k}={v}" for k, v in (record.get("checklist") or {}).items()
+            )
             record.update({"status": "new", **events.get(record.get("id") or "", {})})
             for dim in ("accurate", "complete", "clear", "tone"):
                 record["rate_" + dim] = (record.get("ratings") or {}).get(dim)
@@ -527,9 +597,13 @@ async def list_cases(limit: int = 500) -> JSONResponse:
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
 
 
-@router.get("/chat/review", response_class=HTMLResponse, dependencies=[Depends(require_staff)])
+@router.get(
+    "/chat/review", response_class=HTMLResponse, dependencies=[Depends(require_staff)]
+)
 async def review_page() -> HTMLResponse:
-    return HTMLResponse((_STATIC / "review.html").read_text(encoding="utf-8"), headers=_PAGE_HEADERS)
+    return HTMLResponse(
+        (_STATIC / "review.html").read_text(encoding="utf-8"), headers=_PAGE_HEADERS
+    )
 
 
 @router.get("/chat/cases.csv", dependencies=[Depends(require_staff)])
@@ -539,7 +613,10 @@ async def export_cases() -> Response:
         # A BOM, so Excel opens the Hebrew and Arabic as UTF-8 rather than as mojibake.
         "\ufeff" + body,
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="eilaf-test-cases.csv"', "Cache-Control": "no-store"},
+        headers={
+            "Content-Disposition": 'attachment; filename="eilaf-test-cases.csv"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
@@ -556,15 +633,22 @@ class HelpUpdate(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
-@router.get("/chat/help", response_class=HTMLResponse, dependencies=[Depends(require_staff)])
+@router.get(
+    "/chat/help", response_class=HTMLResponse, dependencies=[Depends(require_staff)]
+)
 async def help_page() -> HTMLResponse:
-    return HTMLResponse((_STATIC / "help.html").read_text(encoding="utf-8"), headers=_PAGE_HEADERS)
+    return HTMLResponse(
+        (_STATIC / "help.html").read_text(encoding="utf-8"), headers=_PAGE_HEADERS
+    )
 
 
 @router.get("/chat/help/list", dependencies=[Depends(require_staff)])
 async def help_list(limit: int = 500) -> JSONResponse:
     data = await run_in_threadpool(handoff.read_requests, max(1, min(limit, 2000)))
-    return JSONResponse({"enabled": config.HANDOFF, "requests": data}, headers={"Cache-Control": "no-store"})
+    return JSONResponse(
+        {"enabled": config.HANDOFF, "requests": data},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/chat/help/update", dependencies=[Depends(require_staff)])
@@ -572,7 +656,10 @@ async def help_update(item: HelpUpdate, request: Request) -> JSONResponse:
     wait = rate_limiter().check(f"web-feedback:{_client_key(request)}")
     if wait:
         return _too_many(wait)
-    record = {"by": staff_auth.verified_email(request.headers), **{k: v for k, v in item.model_dump().items() if v is not None}}
+    record = {
+        "by": staff_auth.verified_email(request.headers),
+        **{k: v for k, v in item.model_dump().items() if v is not None},
+    }
     try:
         await run_in_threadpool(handoff.add_event, record)
     except OSError:

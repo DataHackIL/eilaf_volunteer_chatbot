@@ -58,7 +58,11 @@ def load_manifest(static_dir: str | Path) -> dict:
         return {}
     default = raw.get("default") if isinstance(raw.get("default"), dict) else {}
     files = raw.get("files") if isinstance(raw.get("files"), dict) else {}
-    out = {name: {**default, **entry} for name, entry in files.items() if isinstance(entry, dict)}
+    out = {
+        name: {**default, **entry}
+        for name, entry in files.items()
+        if isinstance(entry, dict)
+    }
     out["*"] = dict(default)
     return out
 
@@ -117,14 +121,25 @@ class Audit:
         return [f for f in self.files if f.status == kind]
 
     def expiring(self, within_days: int = 30) -> list[FileFreshness]:
-        return [f for f in self.files if f.valid_until and 0 <= (f.valid_until - self.today).days <= within_days]
+        return [
+            f
+            for f in self.files
+            if f.valid_until and 0 <= (f.valid_until - self.today).days <= within_days
+        ]
 
     @property
     def needs_attention(self) -> bool:
-        return bool(self.by("expired") or self.by("stale") or self.by("undated") or self.expiring())
+        return bool(
+            self.by("expired")
+            or self.by("stale")
+            or self.by("undated")
+            or self.expiring()
+        )
 
 
-def audit(static_dir: str | Path, today: date | None = None, stale_days: int = 365) -> Audit:
+def audit(
+    static_dir: str | Path, today: date | None = None, stale_days: int = 365
+) -> Audit:
     """Every corpus file with its freshness. A file with no recorded date is reported as
     undated (with its modification time as a hint, which a copy or a sync resets)."""
     today = today or date.today()
@@ -132,8 +147,15 @@ def audit(static_dir: str | Path, today: date | None = None, stale_days: int = 3
     manifest = load_manifest(static_dir)
     default = manifest.get("*", {})
     result = Audit(today=today, stale_days=stale_days)
-    for path in sorted(p for p in static_dir.iterdir() if p.is_file()) if static_dir.is_dir() else []:
-        if path.suffix.lower() not in (".json", ".docx", ".pdf", ".txt") or path.name == MANIFEST:
+    for path in (
+        sorted(p for p in static_dir.iterdir() if p.is_file())
+        if static_dir.is_dir()
+        else []
+    ):
+        if (
+            path.suffix.lower() not in (".json", ".docx", ".pdf", ".txt")
+            or path.name == MANIFEST
+        ):
             continue
         meta = {}
         if path.suffix.lower() == ".json":
@@ -143,7 +165,13 @@ def audit(static_dir: str | Path, today: date | None = None, stale_days: int = 3
                 root = {}
             if isinstance(root, dict):
                 meta = {k: root[k] for k in KEYS if root.get(k)}
-        meta.update({k: v for k, v in manifest.get(path.name, default).items() if k in KEYS and v})
+        meta.update(
+            {
+                k: v
+                for k, v in manifest.get(path.name, default).items()
+                if k in KEYS and v
+            }
+        )
         known = as_of(meta)
         item = FileFreshness(
             name=path.name,
@@ -152,10 +180,15 @@ def audit(static_dir: str | Path, today: date | None = None, stale_days: int = 3
             valid_until=parse_date(meta.get("valid_until")),
             source_updated=parse_date(meta.get("source_updated")),
             age_days=(today - known).days if known else None,
-            note=(manifest.get(path.name, {}).get("note") or "") if isinstance(manifest.get(path.name, {}).get("note", ""), str) else "",
+            note=(manifest.get(path.name, {}).get("note") or "")
+            if isinstance(manifest.get(path.name, {}).get("note", ""), str)
+            else "",
         )
         if item.status == "undated":
-            item.note = (item.note + " " if item.note else "") + f"(file modified {datetime.fromtimestamp(path.stat().st_mtime):%Y-%m-%d})"
+            item.note = (
+                (item.note + " " if item.note else "")
+                + f"(file modified {datetime.fromtimestamp(path.stat().st_mtime):%Y-%m-%d})"
+            )
         result.files.append(item)
     return result
 
@@ -164,17 +197,27 @@ def report(a: Audit) -> str:
     """The audit as Markdown: what to review first."""
     lines = [f"## Corpus freshness (as of {a.today}, stale after {a.stale_days} days)"]
     counts = {k: len(a.by(k)) for k in ("expired", "stale", "undated", "fresh")}
-    lines.append(f"- {len(a.files)} files: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
-    for kind, title in (("expired", "Expired (no longer answered from)"), ("stale", "Not confirmed recently"), ("undated", "No date recorded")):
+    lines.append(
+        f"- {len(a.files)} files: " + ", ".join(f"{n} {k}" for k, n in counts.items())
+    )
+    for kind, title in (
+        ("expired", "Expired (no longer answered from)"),
+        ("stale", "Not confirmed recently"),
+        ("undated", "No date recorded"),
+    ):
         rows = a.by(kind)
         if rows:
             lines += ["", f"### {title}"]
             lines += [
-                f"- {f.name}" + (f": last confirmed {f.as_of} ({f.age_days} days)" if f.as_of else "")
-                + (f", valid until {f.valid_until}" if f.valid_until else "") + (f" {f.note}" if f.note else "")
+                f"- {f.name}"
+                + (f": last confirmed {f.as_of} ({f.age_days} days)" if f.as_of else "")
+                + (f", valid until {f.valid_until}" if f.valid_until else "")
+                + (f" {f.note}" if f.note else "")
                 for f in sorted(rows, key=lambda f: -(f.age_days or 10**6))
             ]
     soon = a.expiring()
     if soon:
-        lines += ["", "### Expiring within 30 days"] + [f"- {f.name}: {f.valid_until}" for f in soon]
+        lines += ["", "### Expiring within 30 days"] + [
+            f"- {f.name}: {f.valid_until}" for f in soon
+        ]
     return "\n".join(lines) + "\n"

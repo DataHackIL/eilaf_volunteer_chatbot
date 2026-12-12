@@ -35,15 +35,22 @@ def _digest(*parts: bytes) -> str:
 def _code_hash() -> str:
     """A hash of the application and retrieval source: changes whenever the code does."""
     files = sorted(
-        p for top in ("app", "chatbot") for p in (_ROOT / top).rglob("*.py") if p.is_file()
+        p
+        for top in ("app", "chatbot")
+        for p in (_ROOT / top).rglob("*.py")
+        if p.is_file()
     )
-    return _digest(*(p.relative_to(_ROOT).as_posix().encode() + p.read_bytes() for p in files))
+    return _digest(
+        *(p.relative_to(_ROOT).as_posix().encode() + p.read_bytes() for p in files)
+    )
 
 
 @lru_cache(maxsize=1)
 def _version() -> str:
     try:
-        return tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        return tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
+            "project"
+        ]["version"]
     except (OSError, KeyError, ValueError):
         return "unknown"
 
@@ -67,7 +74,9 @@ def stamp(pipeline=None) -> dict:
     pipeline = pipeline if pipeline is not None else _PIPELINE
     generator = getattr(pipeline, "generator", None)
     documents = getattr(pipeline, "documents", None) or []
-    signature = "".join(f"{getattr(d, 'id', '')}:{len(getattr(d, 'text', '') or '')}" for d in documents)
+    signature = "".join(
+        f"{getattr(d, 'id', '')}:{len(getattr(d, 'text', '') or '')}" for d in documents
+    )
     try:
         model = getattr(generator, "model", "") or type(generator).__name__
     except RuntimeError:

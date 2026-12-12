@@ -24,13 +24,24 @@ def summarize(a: freshness.Audit) -> str | None:
     if not a.needs_attention:
         return None
     parts = []
-    for kind, label in (("expired", "expired"), ("stale", f"not confirmed for {a.stale_days}+ days"), ("undated", "undated")):
+    for kind, label in (
+        ("expired", "expired"),
+        ("stale", f"not confirmed for {a.stale_days}+ days"),
+        ("undated", "undated"),
+    ):
         rows = a.by(kind)
         if rows:
-            parts.append(f"{len(rows)} {label}: " + ", ".join(f.name for f in rows[:5]) + (" ..." if len(rows) > 5 else ""))
+            parts.append(
+                f"{len(rows)} {label}: "
+                + ", ".join(f.name for f in rows[:5])
+                + (" ..." if len(rows) > 5 else "")
+            )
     soon = a.expiring()
     if soon:
-        parts.append(f"{len(soon)} expiring within 30 days: " + ", ".join(f"{f.name} ({f.valid_until})" for f in soon[:5]))
+        parts.append(
+            f"{len(soon)} expiring within 30 days: "
+            + ", ".join(f"{f.name} ({f.valid_until})" for f in soon[:5])
+        )
     return "Eilaf corpus review needed - " + "; ".join(parts)
 
 

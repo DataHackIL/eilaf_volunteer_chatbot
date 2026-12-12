@@ -49,7 +49,8 @@ APP_ID = os.environ.get("WHATSAPP_APP_ID", "")
 # needs no Meta credentials at all.
 KNOWN_CHANNELS = ("meta", "twilio", "web")
 CHANNELS = frozenset(
-    c.strip() for c in os.environ.get("EILAF_CHANNELS", "meta").lower().split(",")
+    c.strip()
+    for c in os.environ.get("EILAF_CHANNELS", "meta").lower().split(",")
     if c.strip()
 )
 
@@ -138,7 +139,9 @@ TRANSLATE_QUERIES = os.environ.get("EILAF_TRANSLATE_QUERIES", "") == "1"
 # check in the server lists what needs a review and posts it to EILAF_ALERT_WEBHOOK.
 STALE_DAYS = int(os.environ.get("EILAF_STALE_DAYS", 365))
 DROP_EXPIRED = os.environ.get("EILAF_DROP_EXPIRED", "1") != "0"
-FRESHNESS_CHECK_DAYS = int(os.environ.get("EILAF_FRESHNESS_CHECK_DAYS", 7))  # 0 = no check
+FRESHNESS_CHECK_DAYS = int(
+    os.environ.get("EILAF_FRESHNESS_CHECK_DAYS", 7)
+)  # 0 = no check
 # Ask "what happened?" (three buttons) before answering a question that names nothing,
 # like "what am I entitled to?". "0" turns it off.
 CLARIFY = os.environ.get("EILAF_CLARIFY", "1") != "0"
@@ -213,8 +216,17 @@ ADMIN_TOKEN = os.environ.get("EILAF_ADMIN_TOKEN", "")
 #    prod only (it cannot prove who sent it; a bad signed token next to it is never accepted);
 #  - EILAF_STAFF_OPEN=1: open to everyone, for a developer's machine (refused in prod).
 STAFF_TOKEN = os.environ.get("EILAF_STAFF_TOKEN", "")
-STAFF_EMAILS = frozenset(e.strip().lower() for e in os.environ.get("EILAF_STAFF_EMAILS", "").split(",") if e.strip())
-CF_ACCESS_TEAM_DOMAIN = os.environ.get("EILAF_CF_ACCESS_TEAM_DOMAIN", "").strip().removeprefix("https://").strip("/")
+STAFF_EMAILS = frozenset(
+    e.strip().lower()
+    for e in os.environ.get("EILAF_STAFF_EMAILS", "").split(",")
+    if e.strip()
+)
+CF_ACCESS_TEAM_DOMAIN = (
+    os.environ.get("EILAF_CF_ACCESS_TEAM_DOMAIN", "")
+    .strip()
+    .removeprefix("https://")
+    .strip("/")
+)
 CF_ACCESS_AUD = os.environ.get("EILAF_CF_ACCESS_AUD", "").strip()
 TRUST_ACCESS_HEADER = os.environ.get("EILAF_TRUST_ACCESS_HEADER", "0") == "1"
 STAFF_OPEN = os.environ.get("EILAF_STAFF_OPEN", "0") == "1"
@@ -345,17 +357,22 @@ def wiring_problems() -> list[str]:
     if "twilio" in CHANNELS:
         twilio_values = {
             "TWILIO_ACCOUNT_SID": (
-                TWILIO_ACCOUNT_SID, "Twilio Console > Account info > Account SID"),
+                TWILIO_ACCOUNT_SID,
+                "Twilio Console > Account info > Account SID",
+            ),
             "TWILIO_AUTH_TOKEN": (
                 TWILIO_AUTH_TOKEN,
-                "Twilio Console > Account info > Auth token (also signs webhooks)"),
+                "Twilio Console > Account info > Auth token (also signs webhooks)",
+            ),
             "TWILIO_WHATSAPP_FROM": (
                 TWILIO_WHATSAPP_FROM,
-                "the sending number as whatsapp:+E164, e.g. the sandbox number"),
+                "the sending number as whatsapp:+E164, e.g. the sandbox number",
+            ),
             "EILAF_PUBLIC_URL": (
                 PUBLIC_URL,
                 "the https origin Twilio calls, e.g. https://bot.example.org "
-                "(needed to verify Twilio's signature behind a tunnel)"),
+                "(needed to verify Twilio's signature behind a tunnel)",
+            ),
         }
         problems += [
             f"{name} is not set, and the twilio channel is on — {where}"
@@ -382,16 +399,24 @@ def wiring_problems() -> list[str]:
     problems.extend(_translator_problems())
     if IS_PROD:
         if STAFF_OPEN:
-            problems.append("EILAF_STAFF_OPEN=1 is for a developer's machine; unset it when EILAF_ENV=prod")
+            problems.append(
+                "EILAF_STAFF_OPEN=1 is for a developer's machine; unset it when EILAF_ENV=prod"
+            )
         if "web" in CHANNELS:
-            email_login = bool(STAFF_EMAILS) and bool(CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD)  # the unsigned header does not count in prod
+            email_login = bool(STAFF_EMAILS) and bool(
+                CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD
+            )  # the unsigned header does not count in prod
             if not (STAFF_TOKEN or email_login):
                 problems.append(
                     "no way in to the staff screen is configured, and EILAF_ENV=prod — set EILAF_STAFF_TOKEN, or "
                     "EILAF_STAFF_EMAILS with EILAF_CF_ACCESS_TEAM_DOMAIN and EILAF_CF_ACCESS_AUD "
                     "(EILAF_TRUST_ACCESS_HEADER is ignored in prod: the header cannot prove who sent it)"
                 )
-            missing = [lang for lang in ("he", "ar", "en") if not SUPPORT_TEXT.get(lang, "").strip()]
+            missing = [
+                lang
+                for lang in ("he", "ar", "en")
+                if not SUPPORT_TEXT.get(lang, "").strip()
+            ]
             if missing:
                 problems.append(
                     f"EILAF_SUPPORT_{'/'.join(m.upper() for m in missing)} is empty, and EILAF_ENV=prod — the screen "

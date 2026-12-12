@@ -23,7 +23,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
-def backup(client, bucket: str, prefix: str, folder: Path, now: datetime | None = None) -> list[str]:
+def backup(
+    client, bucket: str, prefix: str, folder: Path, now: datetime | None = None
+) -> list[str]:
     """Upload each ``*.jsonl`` in ``folder``; return the keys written."""
     day = (now or datetime.now(UTC)).strftime("%Y-%m-%d")
     keys = []
@@ -42,7 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--bucket", default=config.REPORT_BUCKET)
     parser.add_argument("--prefix", default="feedback-backup")
-    parser.add_argument("--dir", type=Path, default=Path(config.REPORT_DIR) / "feedback")
+    parser.add_argument(
+        "--dir", type=Path, default=Path(config.REPORT_DIR) / "feedback"
+    )
     args = parser.parse_args(argv)
     if not args.bucket:
         parser.error("no bucket: pass --bucket or set EILAF_REPORT_BUCKET")
@@ -53,7 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     import boto3
 
     region = getattr(config, "REPORT_REGION", "") or None
-    keys = backup(boto3.client("s3", region_name=region), args.bucket, args.prefix, args.dir)
+    keys = backup(
+        boto3.client("s3", region_name=region), args.bucket, args.prefix, args.dir
+    )
     for key in keys:
         print(f"s3://{args.bucket}/{key}")
     print(f"{len(keys)} files backed up", file=sys.stderr)

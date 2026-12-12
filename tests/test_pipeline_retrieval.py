@@ -45,7 +45,10 @@ def _pipeline(monkeypatch, ranked_ids: list[str], top_k: int = 2) -> RAGPipeline
     def fake_cosine(matrix, vector):
         # Higher score = earlier in ranked_ids; unranked docs score lowest.
         return np.array(
-            [len(ranked_ids) - order.get(d.id, len(ranked_ids)) for d in pipe.documents],
+            [
+                len(ranked_ids) - order.get(d.id, len(ranked_ids))
+                for d in pipe.documents
+            ],
             dtype=np.float64,
         )
 
@@ -126,7 +129,8 @@ def test_siblings_ranked_nearest_first_and_capped(monkeypatch):
     ranking = ["c.json#0/0", "c.json#0/3", "c.json#0/1", "c.json#0/2"]
     order = {doc_id: rank for rank, doc_id in enumerate(ranking)}
     monkeypatch.setattr(
-        pipe, "_cosine",
+        pipe,
+        "_cosine",
         lambda m, v: np.array(
             [len(ranking) - order.get(d.id, len(ranking)) for d in pipe.documents],
             dtype=np.float64,
@@ -154,7 +158,9 @@ class _FixedEmbedder(Embedder):
     def encode(self, texts):  # noqa: D102
         # Corpus docs (embedded at construction) aren't under test here, so any
         # unknown text maps to a zero vector of the right width.
-        return np.stack([self._vectors.get(t, np.zeros(self._dim, np.float32)) for t in texts])
+        return np.stack(
+            [self._vectors.get(t, np.zeros(self._dim, np.float32)) for t in texts]
+        )
 
 
 def _blend_pipeline(context_weight: float) -> RAGPipeline:
@@ -219,16 +225,32 @@ def test_a_hard_excluded_passage_never_comes_back_even_as_a_sibling_or_parent(tm
     docs = [
         Document(text="parent", source="s", id="s#0", meta={"locality": "A"}),
         Document(text="ok", source="s", id="s#0/0", parent_id="s#0"),
-        Document(text="other-town", source="s", id="s#0/1", parent_id="s#0", meta={"locality": "B"}),
+        Document(
+            text="other-town",
+            source="s",
+            id="s#0/1",
+            parent_id="s#0",
+            meta={"locality": "B"},
+        ),
         Document(text="far", source="s", id="s#1"),
     ]
-    pipe = RAGPipeline(docs, _FixedEmbedder({**texts, "q": [1, 0]}), ContextEchoGenerator(), top_k=3, cache_dir=tmp_path)
+    pipe = RAGPipeline(
+        docs,
+        _FixedEmbedder({**texts, "q": [1, 0]}),
+        ContextEchoGenerator(),
+        top_k=3,
+        cache_dir=tmp_path,
+    )
     got = [d.text for d in pipe.retrieve("q", {"locality": "A"}, context=None)]
     assert "other-town" not in got and "ok" in got
-    assert "other-town" not in [d.text for d in pipe.matches("q", {"locality": "A"}, context=None)]
+    assert "other-town" not in [
+        d.text for d in pipe.matches("q", {"locality": "A"}, context=None)
+    ]
 
 
-def test_an_excluded_passage_does_not_take_the_place_of_a_valid_one_before_the_reranker(tmp_path):
+def test_an_excluded_passage_does_not_take_the_place_of_a_valid_one_before_the_reranker(
+    tmp_path,
+):
     from chatbot.rag.documents.documents import Document
     from chatbot.rag.generator import ContextEchoGenerator
     from chatbot.rag.pipeline import RAGPipeline
@@ -237,8 +259,19 @@ def test_an_excluded_passage_does_not_take_the_place_of_a_valid_one_before_the_r
         def score(self, query, docs):
             return np.array([10.0 if d.text == "bad" else 1.0 for d in docs])
 
-    docs = [Document(text="bad", source="s", id="s#0", meta={"locality": "B"}),
-            Document(text="good", source="s", id="s#1")]
-    pipe = RAGPipeline(docs, _FixedEmbedder({"bad": [1, 0], "good": [1, 0], "q": [1, 0]}), ContextEchoGenerator(),
-                       reranker=Prefer(), top_k=1, candidate_k=2, cache_dir=tmp_path)
-    assert [d.text for d in pipe.matches("q", {"locality": "A"}, context=None)] == ["good"]
+    docs = [
+        Document(text="bad", source="s", id="s#0", meta={"locality": "B"}),
+        Document(text="good", source="s", id="s#1"),
+    ]
+    pipe = RAGPipeline(
+        docs,
+        _FixedEmbedder({"bad": [1, 0], "good": [1, 0], "q": [1, 0]}),
+        ContextEchoGenerator(),
+        reranker=Prefer(),
+        top_k=1,
+        candidate_k=2,
+        cache_dir=tmp_path,
+    )
+    assert [d.text for d in pipe.matches("q", {"locality": "A"}, context=None)] == [
+        "good"
+    ]

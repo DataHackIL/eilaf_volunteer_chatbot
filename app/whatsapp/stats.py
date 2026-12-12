@@ -45,7 +45,11 @@ def _read(since: datetime | None = None) -> list[dict]:
             at = datetime.fromisoformat(row["at"])
             if at.tzinfo is None:
                 at = at.replace(tzinfo=UTC)
-        except (ValueError, KeyError, TypeError):  # a torn or foreign line is skipped, never fatal:
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+        ):  # a torn or foreign line is skipped, never fatal:
             continue  # this runs on every answer (the daily spend check)
         if since is None or at >= since:
             rows.append(row)
@@ -69,8 +73,15 @@ def over_daily_limit() -> bool:
 
 
 def record(
-    *, language: str, retrieve_ms: int, generate_ms: int, error: str | None,
-    empty: bool, usage: dict | None, limited: bool = False, unverified: bool = False,
+    *,
+    language: str,
+    retrieve_ms: int,
+    generate_ms: int,
+    error: str | None,
+    empty: bool,
+    usage: dict | None,
+    limited: bool = False,
+    unverified: bool = False,
 ) -> None:
     """Append one answer's numbers; never raises."""
     tokens_in = (usage or {}).get("input_tokens")
@@ -103,18 +114,17 @@ def _watch_failures(failed: bool) -> None:
     """After several failed answers in a row, tell the owner (at most once an hour)."""
     with _lock:
         _state["consecutive"] = _state["consecutive"] + 1 if failed else 0
-        due = (
-            _state["consecutive"] >= _FAILURES_BEFORE_ALERT
-            and (
-                _state["alerted_at"] is None
-                or time.monotonic() - _state["alerted_at"] >= _ALERT_EVERY_SECONDS
-            )
+        due = _state["consecutive"] >= _FAILURES_BEFORE_ALERT and (
+            _state["alerted_at"] is None
+            or time.monotonic() - _state["alerted_at"] >= _ALERT_EVERY_SECONDS
         )
         if due:
             _state["alerted_at"] = time.monotonic()
             count = _state["consecutive"]
     if due:
-        logger.error("%d answers in a row failed — the model or its key may be down", count)
+        logger.error(
+            "%d answers in a row failed — the model or its key may be down", count
+        )
         _send_alert(f"Eilaf chatbot: {count} answers in a row failed to generate.")
 
 
@@ -136,11 +146,23 @@ def _send_alert(text: str) -> None:
 
 def summary(days: int = 7) -> dict:
     """Numbers for the stats page: per-day answers, failures, tokens and latency."""
-    since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+    since = datetime.now(UTC).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ) - timedelta(days=days - 1)
     per_day: dict[str, dict] = {}
     for row in _read(since):
         d = per_day.setdefault(
-            row["at"][:10], {"answers": 0, "errors": 0, "empty": 0, "unverified": 0, "limited": 0, "tokens_in": 0, "tokens_out": 0, "ms": []}
+            row["at"][:10],
+            {
+                "answers": 0,
+                "errors": 0,
+                "empty": 0,
+                "unverified": 0,
+                "limited": 0,
+                "tokens_in": 0,
+                "tokens_out": 0,
+                "ms": [],
+            },
         )
         d["answers"] += 1
         d["errors"] += bool(row.get("error"))
@@ -157,8 +179,15 @@ def summary(days: int = 7) -> dict:
         d["day"] = day
         d["median_ms"] = ms[len(ms) // 2] if ms else None
         d["p95_ms"] = ms[min(len(ms) - 1, int(len(ms) * 0.95))] if ms else None
-        cost = (d["tokens_in"] * config.PRICE_IN_PER_MTOK + d["tokens_out"] * config.PRICE_OUT_PER_MTOK) / 1_000_000
-        d["cost"] = round(cost, 4) if (config.PRICE_IN_PER_MTOK or config.PRICE_OUT_PER_MTOK) else None
+        cost = (
+            d["tokens_in"] * config.PRICE_IN_PER_MTOK
+            + d["tokens_out"] * config.PRICE_OUT_PER_MTOK
+        ) / 1_000_000
+        d["cost"] = (
+            round(cost, 4)
+            if (config.PRICE_IN_PER_MTOK or config.PRICE_OUT_PER_MTOK)
+            else None
+        )
         out.append(d)
     return {
         "days": out,

@@ -24,8 +24,15 @@ from collections.abc import Iterable
 from pathlib import Path
 
 COLUMNS = (
-    "verdict", "question", "sources_same", "sources_added", "sources_dropped",
-    "answer_similarity", "old_answer", "new_answer", "note",
+    "verdict",
+    "question",
+    "sources_same",
+    "sources_added",
+    "sources_dropped",
+    "answer_similarity",
+    "old_answer",
+    "new_answer",
+    "note",
 )
 
 
@@ -64,7 +71,9 @@ def rerun(cases: list[dict], pipeline, language: str = "Hebrew") -> list[dict]:
         question = case["question"]
         try:
             documents = pipeline.retrieve(question)
-            new_answer = plain(pipeline.generator.generate(question, documents, language))
+            new_answer = plain(
+                pipeline.generator.generate(question, documents, language)
+            )
             error = ""
         except Exception as exc:  # noqa: BLE001 — one bad case must not stop the run
             documents, new_answer, error = [], "", f"{type(exc).__name__}: {exc}"
@@ -76,11 +85,16 @@ def rerun(cases: list[dict], pipeline, language: str = "Hebrew") -> list[dict]:
             {
                 "verdict": case.get("verdict", ""),
                 "question": question,
-                "sources_same": not added and not dropped and bool(new_sources or not old_sources),
+                "sources_same": not added
+                and not dropped
+                and bool(new_sources or not old_sources),
                 "sources_added": " | ".join(added),
                 "sources_dropped": " | ".join(dropped),
                 "answer_similarity": round(
-                    difflib.SequenceMatcher(None, case.get("answer", ""), new_answer).ratio(), 2
+                    difflib.SequenceMatcher(
+                        None, case.get("answer", ""), new_answer
+                    ).ratio(),
+                    2,
                 ),
                 "old_answer": case.get("answer", ""),
                 "new_answer": new_answer or (f"[error] {error}" if error else ""),
@@ -89,7 +103,9 @@ def rerun(cases: list[dict], pipeline, language: str = "Hebrew") -> list[dict]:
         )
     # What a person should read first: cases a tester marked bad, then the ones whose
     # sources moved, then by how much the answer changed.
-    rows.sort(key=lambda r: (r["verdict"] == "ok", r["sources_same"], r["answer_similarity"]))
+    rows.sort(
+        key=lambda r: (r["verdict"] == "ok", r["sources_same"], r["answer_similarity"])
+    )
     return rows
 
 
@@ -107,8 +123,12 @@ def write_csv(rows: list[dict], out) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("cases", type=Path, help="cases.jsonl saved by the browser chat")
-    parser.add_argument("-o", "--output", type=Path, help="write CSV here (default: stdout)")
+    parser.add_argument(
+        "cases", type=Path, help="cases.jsonl saved by the browser chat"
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path, help="write CSV here (default: stdout)"
+    )
     parser.add_argument("--engine", help="answer engine (default: EILAF_GENERATOR)")
     parser.add_argument("--language", default="Hebrew")
     args = parser.parse_args(argv)
@@ -125,7 +145,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.engine:
         config.GENERATOR = args.engine
     if config.GENERATOR not in ENGINES:
-        print(f"unknown engine {config.GENERATOR!r}; use one of {', '.join(ENGINES)}", file=sys.stderr)
+        print(
+            f"unknown engine {config.GENERATOR!r}; use one of {', '.join(ENGINES)}",
+            file=sys.stderr,
+        )
         return 2
     rows = rerun(cases, get_pipeline(), args.language)
 
@@ -136,7 +159,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         write_csv(rows, sys.stdout)
     changed = sum(not r["sources_same"] for r in rows)
-    print(f"{changed} of {len(rows)} cases retrieved different sources", file=sys.stderr)
+    print(
+        f"{changed} of {len(rows)} cases retrieved different sources", file=sys.stderr
+    )
     return 0
 
 

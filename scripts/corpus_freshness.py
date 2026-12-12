@@ -26,8 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from chatbot.rag.documents import freshness  # noqa: E402
 
 
-def stamp(static_dir: Path, names: list[str], reviewed: date, valid_until: date | None = None,
-          source_updated: date | None = None, note: str | None = None) -> list[str]:
+def stamp(
+    static_dir: Path,
+    names: list[str],
+    reviewed: date,
+    valid_until: date | None = None,
+    source_updated: date | None = None,
+    note: str | None = None,
+) -> list[str]:
     """Record a review in the manifest; return the files stamped. Unknown names are refused."""
     path = static_dir / freshness.MANIFEST
     try:
@@ -50,7 +56,9 @@ def stamp(static_dir: Path, names: list[str], reviewed: date, valid_until: date 
         if note is not None:
             entry["note"] = note
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     tmp.replace(path)
     return names
 
@@ -61,17 +69,35 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--dir", type=Path, default=DEFAULT_STATIC_DIR)
     parser.add_argument("--stale-days", type=int, default=365)
-    parser.add_argument("--fail", action="store_true", help="exit 1 if anything needs attention")
-    parser.add_argument("--stamp", nargs="+", metavar="FILE", help="record a review of these files")
-    parser.add_argument("--date", type=date.fromisoformat, default=None, help="review date (default: today)")
+    parser.add_argument(
+        "--fail", action="store_true", help="exit 1 if anything needs attention"
+    )
+    parser.add_argument(
+        "--stamp", nargs="+", metavar="FILE", help="record a review of these files"
+    )
+    parser.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        default=None,
+        help="review date (default: today)",
+    )
     parser.add_argument("--valid-until", type=date.fromisoformat)
     parser.add_argument("--source-updated", type=date.fromisoformat)
     parser.add_argument("--note")
     args = parser.parse_args(argv)
 
     if args.stamp:
-        done = stamp(args.dir, args.stamp, args.date or date.today(), args.valid_until, args.source_updated, args.note)
-        print(f"reviewed {args.date or date.today()}: {', '.join(done)}", file=sys.stderr)
+        done = stamp(
+            args.dir,
+            args.stamp,
+            args.date or date.today(),
+            args.valid_until,
+            args.source_updated,
+            args.note,
+        )
+        print(
+            f"reviewed {args.date or date.today()}: {', '.join(done)}", file=sys.stderr
+        )
     result = freshness.audit(args.dir, stale_days=args.stale_days)
     sys.stdout.write(freshness.report(result))
     return 1 if (args.fail and result.needs_attention) else 0

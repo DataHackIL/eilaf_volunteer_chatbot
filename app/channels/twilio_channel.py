@@ -33,12 +33,26 @@ from collections.abc import Mapping, Sequence
 from urllib.parse import parse_qs
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+)
 
-from app.channels import notify_if_slow, rate_limiter, who, require_channel
+from app.channels import notify_if_slow, rate_limiter, require_channel, who
 from app.whatsapp import config
 from app.whatsapp.client import split_text
-from app.whatsapp.conversation import Reply, handle_message, is_live, error_notice, slow_notice, text_only_notice
+from app.whatsapp.conversation import (
+    Reply,
+    error_notice,
+    handle_message,
+    is_live,
+    slow_notice,
+    text_only_notice,
+)
 
 logger = logging.getLogger("twilio")
 
@@ -159,7 +173,9 @@ async def receive(request: Request, background: BackgroundTasks) -> Response:
     wait = rate_limiter().check(f"twilio:{sender}")
     if wait:
         # Dropped, not answered: a reply would itself be a billable message.
-        logger.warning("rate limit: dropping a message from %s (retry in %.0fs)", who(sender), wait)
+        logger.warning(
+            "rate limit: dropping a message from %s (retry in %.0fs)", who(sender), wait
+        )
         return _ack()
 
     text, button_id = map_input(

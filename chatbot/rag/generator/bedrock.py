@@ -29,7 +29,12 @@ import os
 
 # Same unit, shared deliberately: the model tier and output cap stay a one-line
 # change in claude_api.py rather than drifting between the two Claude heads.
-from chatbot.rag.generator.claude_api import MODEL, _MAX_TOKENS, _TIMEOUT_SECONDS, ClaudeGenerator
+from chatbot.rag.generator.claude_api import (
+    _MAX_TOKENS,
+    _TIMEOUT_SECONDS,
+    MODEL,
+    ClaudeGenerator,
+)
 
 REGION_ENV = "EILAF_BEDROCK_REGION"
 MODEL_ENV = "EILAF_BEDROCK_MODEL"
@@ -139,9 +144,10 @@ class BedrockGenerator(ClaudeGenerator):
 
             # Credentials are deliberately omitted so botocore resolves the
             # instance role (or the caller's AWS_PROFILE in local dev).
-            self._client = AnthropicBedrockMantle(aws_region=self.region, timeout=_TIMEOUT_SECONDS)
+            self._client = AnthropicBedrockMantle(
+                aws_region=self.region, timeout=_TIMEOUT_SECONDS
+            )
         return self._client
-
 
     def check(self) -> str:
         """Make one tiny real call; return the model id on success.
@@ -174,7 +180,12 @@ def explain_error(exc: Exception, model: str, region: str) -> str:
             "profile AND on the foundation model in every region it routes to, and the model must "
             "be enabled under Bedrock > Model access in this region (see SETUP.md, Bedrock)"
         )
-    elif status == 404 or "validationexception" in low or "model identifier" in low or "not found" in low:
+    elif (
+        status == 404
+        or "validationexception" in low
+        or "model identifier" in low
+        or "not found" in low
+    ):
         hint = (
             f"model id {model!r} is not served in {region}: list the real ids with "
             f"`aws bedrock list-inference-profiles --region {region}` and pin {MODEL_ENV}"

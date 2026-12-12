@@ -89,7 +89,9 @@ class BTLScraper(BaseHTMLScraper):
     # today is three (survivors → eligibility → who counts as a survivor).
     MAX_DEPTH = 3
 
-    def __init__(self, *args, track: str = "", page_tracks: dict | None = None, **kwargs):
+    def __init__(
+        self, *args, track: str = "", page_tracks: dict | None = None, **kwargs
+    ):
         super().__init__(*args, **kwargs)
         self._extension = "json"
         # As in gov_il.py: stamps the whole benefit with one compensation track.
@@ -237,9 +239,9 @@ _PAGE_TRACKS = {
 # Benefit lobbies, each scraped with all its sub-pages. The survivors' lobby
 # already includes the death-grant page (מענק פטירה).
 _LOBBIES = (
-    f"{_BASE}/Disability/Pages/default.aspx",               # general disability
+    f"{_BASE}/Disability/Pages/default.aspx",  # general disability
     f"{_BASE}/Vocational_Rehabilitation/Pages/default.aspx",
-    f"{_BASE}/Survivors_%20Insurance/Pages/default.aspx",   # survivors' pension
+    f"{_BASE}/Survivors_%20Insurance/Pages/default.aspx",  # survivors' pension
 )
 
 # Single content pages outside any lobby scraped above.

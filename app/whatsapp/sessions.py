@@ -49,7 +49,11 @@ class SessionStore:
         with closing(self._connect()) as conn, conn:
             conn.execute(
                 "INSERT OR REPLACE INTO sessions (key, saved_at, payload) VALUES (?, ?, ?)",
-                (key, time.time() if now is None else now, json.dumps(payload, ensure_ascii=False)),
+                (
+                    key,
+                    time.time() if now is None else now,
+                    json.dumps(payload, ensure_ascii=False),
+                ),
             )
 
     def load(self, key: str, now: float | None = None) -> tuple[dict, float] | None:
@@ -82,7 +86,6 @@ class SessionStore:
             return conn.execute(
                 "DELETE FROM sessions WHERE saved_at <= ?", (now - self.ttl,)
             ).rowcount
-
 
     def purge_older_than(self, days: int) -> int:
         """Delete records older than ``days`` days (the TTL already bounds them to hours)."""

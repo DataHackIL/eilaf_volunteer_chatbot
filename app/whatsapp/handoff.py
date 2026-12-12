@@ -38,7 +38,10 @@ def looks_like_contact(text: str | None) -> bool:
     """A phone number (7+ digits) or an email address somewhere in ``text``."""
     if not text or len(text) > _MAX_CONTACT_CHARS:
         return False
-    return bool(_EMAIL.search(text)) or sum(ch.isdigit() for ch in text) >= _MIN_PHONE_DIGITS
+    return (
+        bool(_EMAIL.search(text))
+        or sum(ch.isdigit() for ch in text) >= _MIN_PHONE_DIGITS
+    )
 
 
 def _dir() -> Path:
@@ -66,7 +69,13 @@ def channel_of(wa_id: str) -> str:
 
 
 def save_request(
-    *, channel: str, language: str, contact: str, need: str | None, question: str | None, turns: list[dict]
+    *,
+    channel: str,
+    language: str,
+    contact: str,
+    need: str | None,
+    question: str | None,
+    turns: list[dict],
 ) -> dict:
     """Write one approved request and return it. Raises on a storage failure."""
     record = {
@@ -82,12 +91,17 @@ def save_request(
     }
     _append(_requests_file(), record)
     # The id only: the contact stays out of the service log.
-    logger.warning("help request %s waiting for a person (%s, %s)", record["id"], channel, language)
+    logger.warning(
+        "help request %s waiting for a person (%s, %s)", record["id"], channel, language
+    )
     return record
 
 
 def add_event(record: dict) -> None:
-    _append(_events_file(), {"at": datetime.now(UTC).isoformat(timespec="seconds"), **record})
+    _append(
+        _events_file(),
+        {"at": datetime.now(UTC).isoformat(timespec="seconds"), **record},
+    )
 
 
 def _read_lines(path: Path) -> list[dict]:
@@ -108,7 +122,13 @@ def read_requests(limit: int = 500) -> list[dict]:
     state: dict[str, dict] = {}
     for ev in _read_lines(_events_file()):
         cur = state.setdefault(ev["id"], {})
-        cur.update({k: v for k, v in ev.items() if k in ("status", "owner", "note") and v is not None})
+        cur.update(
+            {
+                k: v
+                for k, v in ev.items()
+                if k in ("status", "owner", "note") and v is not None
+            }
+        )
         cur["updated_at"] = ev.get("at")
         if ev.get("by"):
             cur["updated_by"] = ev["by"]

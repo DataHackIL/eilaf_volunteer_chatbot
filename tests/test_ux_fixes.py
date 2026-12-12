@@ -1,6 +1,5 @@
 """Answer shaping, follow-up memory, error wording and the slow-reply notice."""
 
-import threading
 import time
 
 import pytest
@@ -8,7 +7,6 @@ import pytest
 from app.channels import notify_if_slow
 from app.i18n import TEXTS, ArabicText, EnglishText, HebrewText, Language
 from app.whatsapp import answer, config, conversation
-from app.whatsapp.conversation import Reply
 from chatbot.rag.documents.documents import Document
 from chatbot.rag.generator import claude_api
 
@@ -30,7 +28,11 @@ class Pipe:
 
     def retrieve(self, query, facts=None, context=None, **kw):
         self.queries.append(query)
-        return [] if self.empty else [Document(text="t", source="s", id="s#0", citations=[])]
+        return (
+            []
+            if self.empty
+            else [Document(text="t", source="s", id="s#0", citations=[])]
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +84,9 @@ def test_no_retrieval_answers_in_the_users_language_without_a_model_call(monkeyp
     _use(monkeypatch, gen, empty=True)
     conversation.reset("u2")
     conversation.handle_message("u2", text="Hello there")
-    body = conversation.handle_message("u2", text="what are my rights after an attack")[0].body
+    body = conversation.handle_message("u2", text="what are my rights after an attack")[
+        0
+    ].body
     assert EnglishText.NO_INFO.value in body
     assert gen.calls == []
 
@@ -90,7 +94,9 @@ def test_no_retrieval_answers_in_the_users_language_without_a_model_call(monkeyp
 def test_support_line_is_added_only_when_configured(monkeypatch):
     _use(monkeypatch, Gen(), empty=True)
     assert "קו סיוע 123" not in _ask("u3", "שאלה ארוכה מספיק כאן")[0].body
-    monkeypatch.setattr(config, "SUPPORT_TEXT", {"he": "קו סיוע 123", "ar": "", "en": ""})
+    monkeypatch.setattr(
+        config, "SUPPORT_TEXT", {"he": "קו סיוע 123", "ar": "", "en": ""}
+    )
     assert "קו סיוע 123" in _ask("u3", "שאלה ארוכה מספיק כאן")[0].body
     conversation.reset("u3")
     assert "קו סיוע 123" in conversation.handle_message("u3", text="שלום")[0].body
@@ -143,7 +149,10 @@ def test_an_expired_session_says_a_new_conversation_started(monkeypatch):
     _use(monkeypatch, Gen())
     _ask("u8", "שאלה ארוכה מספיק פה")
     conversation._SESSIONS["u8"].last_seen -= config.SESSION_TTL_SECONDS + 5
-    assert HebrewText.NEW_CONVERSATION.value in conversation.handle_message("u8", text="שלום")[0].body
+    assert (
+        HebrewText.NEW_CONVERSATION.value
+        in conversation.handle_message("u8", text="שלום")[0].body
+    )
 
 
 # --- the Claude head's cut-off answers ----------------------------------------------
@@ -190,8 +199,15 @@ def test_slow_notice_off_at_zero_and_failures_are_swallowed():
 def test_every_button_title_fits_a_whatsapp_button():
     for lang in Language:
         t = TEXTS[lang]
-        for name in ("SKIP", "ADD_DETAILS", "SHOW_SOURCES", "GENDER_FEMALE", "GENDER_MALE",
-                     "REPORT_APPROVE", "REPORT_CANCEL"):
+        for name in (
+            "SKIP",
+            "ADD_DETAILS",
+            "SHOW_SOURCES",
+            "GENDER_FEMALE",
+            "GENDER_MALE",
+            "REPORT_APPROVE",
+            "REPORT_CANCEL",
+        ):
             assert len(getattr(t, name).value) <= 20, (lang, name)
 
 

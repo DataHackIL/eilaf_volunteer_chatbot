@@ -120,7 +120,11 @@ def purge_directory(
                 # One record per line, each dated: trimmed record by record wherever the file
                 # is (feedback/, and grounding.jsonl at the top), since a file that is still
                 # being appended to never gets old enough to delete whole.
-                if keep_cases and rel.startswith(_JSONL_DIR + "/") and path.name in (_CASES_FILE, "case_events.jsonl"):
+                if (
+                    keep_cases
+                    and rel.startswith(_JSONL_DIR + "/")
+                    and path.name in (_CASES_FILE, "case_events.jsonl")
+                ):
                     continue
                 result.records += _trim_jsonl(path, cutoff)
             elif _created(path, rel) < cutoff:
@@ -144,7 +148,9 @@ def run_once() -> PurgeResult:
     from app.whatsapp.users import get_user_store
 
     days = config.RETENTION_DAYS
-    result = purge_directory(config.REPORT_DIR, days, keep_cases=config.RETENTION_KEEP_CASES)
+    result = purge_directory(
+        config.REPORT_DIR, days, keep_cases=config.RETENTION_KEEP_CASES
+    )
     for store in (get_user_store(), get_session_store()):
         if store is not None and days > 0 and hasattr(store, "purge_older_than"):
             try:
@@ -154,7 +160,9 @@ def run_once() -> PurgeResult:
     if result:
         logger.info(
             "retention (%d days): deleted %d files, trimmed %d records",
-            days, len(result.files), result.records,
+            days,
+            len(result.files),
+            result.records,
         )
     return result
 

@@ -252,7 +252,11 @@ class RAGPipeline:
                 seen.add(doc.id)
             results.append(doc)
 
-        excluded = {self.documents[j].id for j in np.flatnonzero(np.isneginf(sims)) if self.documents[j].id}
+        excluded = {
+            self.documents[j].id
+            for j in np.flatnonzero(np.isneginf(sims))
+            if self.documents[j].id
+        }
         for i in top_idx:
             if np.isneginf(sims[i]):
                 continue  # hard-excluded by the metadata filter (wrong municipality)

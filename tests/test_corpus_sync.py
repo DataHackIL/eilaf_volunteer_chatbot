@@ -64,7 +64,11 @@ OBJECTS = {
 def test_first_pull_downloads_everything_then_nothing(tmp_path):
     s3 = FakeS3(OBJECTS)
     first = pull_corpus(s3, URI, tmp_path)
-    assert sorted(first.downloaded) == [".embeddings/embeddings.npy", "enriched/a.json", "raw/a.json"]
+    assert sorted(first.downloaded) == [
+        ".embeddings/embeddings.npy",
+        "enriched/a.json",
+        "raw/a.json",
+    ]
     assert (tmp_path / "raw/a.json").read_bytes() == b'{"a": 1}'
 
     s3.downloads.clear()
@@ -155,7 +159,9 @@ def test_mirror_deletes_what_the_bucket_dropped_but_keeps_the_cache(tmp_path):
     result = pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True)
     assert result.deleted == ["enriched/old.json"]
     assert not (tmp_path / "enriched/old.json").exists()
-    assert (tmp_path / ".embeddings/local-cache.npy").exists() and (tmp_path / "__init__.py").exists()
+    assert (tmp_path / ".embeddings/local-cache.npy").exists() and (
+        tmp_path / "__init__.py"
+    ).exists()
     assert (tmp_path / "raw/a.json").exists()
 
 
@@ -173,7 +179,12 @@ def test_mirror_refuses_to_delete_most_of_the_corpus(tmp_path):
     with pytest.raises(RuntimeError, match="prefix looks wrong"):
         pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True)
     assert (tmp_path / "enriched/x0.json").exists()  # nothing was deleted
-    assert len(pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True, force=True).deleted) == 6
+    assert (
+        len(
+            pull_corpus(FakeS3(OBJECTS), URI, tmp_path, mirror=True, force=True).deleted
+        )
+        == 6
+    )
 
 
 def test_an_empty_prefix_never_mirrors_the_corpus_away(tmp_path):

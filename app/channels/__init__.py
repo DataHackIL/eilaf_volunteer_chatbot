@@ -77,7 +77,9 @@ def notify_if_slow(send, notice: str, delay: float):
             try:
                 send(notice)
             except Exception:  # noqa: BLE001 — a courtesy; never break the reply
-                logging.getLogger("channels").warning("slow notice failed", exc_info=True)
+                logging.getLogger("channels").warning(
+                    "slow notice failed", exc_info=True
+                )
 
     timer = threading.Timer(delay, fire)
     timer.daemon = True

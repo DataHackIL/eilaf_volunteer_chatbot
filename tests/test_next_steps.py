@@ -12,7 +12,8 @@ from app.whatsapp.sessions import SessionStore
 from chatbot.rag.documents.documents import Document
 
 _spec = importlib.util.spec_from_file_location(
-    "eval_retrieval", Path(__file__).resolve().parents[1] / "scripts" / "eval_retrieval.py"
+    "eval_retrieval",
+    Path(__file__).resolve().parents[1] / "scripts" / "eval_retrieval.py",
 )
 ev = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ev)
@@ -32,7 +33,14 @@ class Pipe:
         self.generator = Gen()
 
     def retrieve(self, query, facts=None, context=None, **kw):
-        return [Document(text="t", source="s", id="s#0", citations=[{"text": "c", "url": "https://x.org"}])]
+        return [
+            Document(
+                text="t",
+                source="s",
+                id="s#0",
+                citations=[{"text": "c", "url": "https://x.org"}],
+            )
+        ]
 
 
 @pytest.fixture
@@ -101,16 +109,25 @@ def test_a_restart_keeps_the_conversation(persisted, pipe):
     # No welcome again: it went straight to answering, with the earlier answer as history.
     assert replies[0].body.startswith("תשובה")
     assert len(pipe.generator.languages) == 2
-    assert conversation._SESSIONS["p1"].history[0][0] == "מה הזכויות של נפגע תאונת עבודה קשה"
+    assert (
+        conversation._SESSIONS["p1"].history[0][0]
+        == "מה הזכויות של נפגע תאונת עבודה קשה"
+    )
 
 
 def test_the_stored_record_has_no_phone_number_or_transcript(persisted, pipe):
     conversation.reset("972501234567")
     conversation.handle_message("972501234567", text="שלום")
-    conversation.handle_message("972501234567", text="מה הזכויות של נפגע תאונת עבודה קשה")
+    conversation.handle_message(
+        "972501234567", text="מה הזכויות של נפגע תאונת עבודה קשה"
+    )
     import sqlite3
 
-    rows = sqlite3.connect(persisted.path).execute("SELECT key, payload FROM sessions").fetchall()
+    rows = (
+        sqlite3.connect(persisted.path)
+        .execute("SELECT key, payload FROM sessions")
+        .fetchall()
+    )
     assert len(rows) == 1
     key, payload = rows[0]
     assert "972501234567" not in key + payload and "transcript" not in payload
@@ -145,7 +162,10 @@ class EvalPipe:
         self.ids = ids
 
     def retrieve(self, q, **kw):
-        return [Document(text=f"text of {i}", source=i.split("#")[0], id=i, citations=[]) for i in self.ids]
+        return [
+            Document(text=f"text of {i}", source=i.split("#")[0], id=i, citations=[])
+            for i in self.ids
+        ]
 
 
 def test_eval_counts_hits_ranks_and_misses():
@@ -159,7 +179,12 @@ def test_eval_counts_hits_ranks_and_misses():
     assert ranks == {"a": 2, "b": None, "c": 3}
     assert out["hit_rate"] == pytest.approx(2 / 3)
     assert out["mrr"] == pytest.approx((1 / 2 + 1 / 3) / 3)
-    assert ev.evaluate(gold, EvalPipe(["a.json#0", "b.json#1", "b.json#2"]), k=1)["hit_rate"] == 0
+    assert (
+        ev.evaluate(gold, EvalPipe(["a.json#0", "b.json#1", "b.json#2"]), k=1)[
+            "hit_rate"
+        ]
+        == 0
+    )
 
 
 def test_gold_is_built_from_approved_cases_only(tmp_path):
@@ -194,7 +219,10 @@ def test_followup_needs_a_cue_unless_very_short():
     assert not a.is_followup("מהי קצבת נכות לנפגע פעולת איבה")  # a new, short subject
     assert not a.is_followup("what is the grant for victims of hate crime")
     hist = [("שאלה קודמת", "תשובה")]
-    assert a.standalone_query("מהי קצבת נכות לנפגע פעולת איבה", hist) == "מהי קצבת נכות לנפגע פעולת איבה"
+    assert (
+        a.standalone_query("מהי קצבת נכות לנפגע פעולת איבה", hist)
+        == "מהי קצבת נכות לנפגע פעולת איבה"
+    )
     assert a.standalone_query("והילדים?", hist) == "שאלה קודמת והילדים?"
 
 
@@ -214,9 +242,26 @@ def test_a_huge_pasted_message_is_capped(pipe):
 
 
 def _meta_payload(msg_id, text="מה הזכויות שלי אחרי תאונה"):
-    return {"entry": [{"changes": [{"value": {"messages": [
-        {"from": "972500000001", "id": msg_id, "type": "text", "text": {"body": text}}
-    ]}}]}]}
+    return {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "messages": [
+                                {
+                                    "from": "972500000001",
+                                    "id": msg_id,
+                                    "type": "text",
+                                    "text": {"body": text},
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
 
 
 def test_meta_redelivery_is_answered_once_and_floods_are_dropped(monkeypatch):
@@ -242,25 +287,33 @@ def test_meta_redelivery_is_answered_once_and_floods_are_dropped(monkeypatch):
 
 
 def test_a_voice_note_gets_a_text_only_notice(monkeypatch):
-    from app.whatsapp import server
     from app.i18n import HebrewText
+    from app.whatsapp import server
 
     sent = []
     monkeypatch.setattr(server, "_send", lambda to, reply: sent.append(reply.body))
     monkeypatch.setattr(server, "is_live", lambda wa: True)
-    monkeypatch.setattr(conversation, "handle_message", lambda *a: pytest.fail("must not run"))
-    monkeypatch.setattr(server, "handle_message", lambda *a: pytest.fail("must not run"))
+    monkeypatch.setattr(
+        conversation, "handle_message", lambda *a: pytest.fail("must not run")
+    )
+    monkeypatch.setattr(
+        server, "handle_message", lambda *a: pytest.fail("must not run")
+    )
     server._process("972500000002", None, None)
     assert sent == [HebrewText.TEXT_ONLY.value]
 
 
-def test_a_crash_while_handling_still_answers_the_user_and_hides_the_number(monkeypatch, caplog):
+def test_a_crash_while_handling_still_answers_the_user_and_hides_the_number(
+    monkeypatch, caplog
+):
     from app.i18n import HebrewText
     from app.whatsapp import server
 
     sent = []
     monkeypatch.setattr(server, "_send", lambda to, reply: sent.append(reply.body))
-    monkeypatch.setattr(server, "handle_message", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr(
+        server, "handle_message", lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
+    )
     with caplog.at_level("ERROR"):
         server._process("972501112233", "שאלה", None)
     assert sent == [HebrewText.GENERATOR_ERROR.value]
@@ -297,7 +350,10 @@ def test_retrieval_is_bounded(monkeypatch, pipe):
         conversation.reset(f"b{i}")
         conversation.handle_message(f"b{i}", text="שלום")
     threads = [
-        threading.Thread(target=conversation.handle_message, args=(f"b{i}", "מה הזכויות שלי אחרי תאונה"))
+        threading.Thread(
+            target=conversation.handle_message,
+            args=(f"b{i}", "מה הזכויות שלי אחרי תאונה"),
+        )
         for i in range(4)
     ]
     [t.start() for t in threads]
@@ -311,7 +367,10 @@ def test_numbers_are_masked_in_messages_and_tracebacks():
 
     from app.channels import RedactNumbers, redact_numbers
 
-    assert redact_numbers("To whatsapp:+972501112233 failed, code 63015") == "To whatsapp:[number] failed, code 63015"
+    assert (
+        redact_numbers("To whatsapp:+972501112233 failed, code 63015")
+        == "To whatsapp:[number] failed, code 63015"
+    )
     assert redact_numbers("972 50-111-2233") == "[number]"
     assert redact_numbers("order 12345 on 2026-10-29") == "order 12345 on 2026-10-29"
 
@@ -391,13 +450,21 @@ def test_tapping_full_details_sends_one_message_per_section(monkeypatch):
     conversation.handle_message("d2", text="מה מגיע לי אחרי פציעה קשה בעבודה")
     replies = conversation.handle_message("d2", button_id="details:1")
     bodies = [r.body for r in replies]
-    assert [b.split("\n")[0] for b in bodies] == ["*מה מגיע לכם*", "*איך מגישים*", "*חשוב לדעת*"]
+    assert [b.split("\n")[0] for b in bodies] == [
+        "*מה מגיע לכם*",
+        "*איך מגישים*",
+        "*חשוב לדעת*",
+    ]
     assert "[2]" not in "".join(bodies)
-    assert _ids(replies[-1]) == ["fb:1:up", "fb:1:down", "more:1"] and all(not r.buttons for r in replies[:-1])
+    assert _ids(replies[-1]) == ["fb:1:up", "fb:1:down", "more:1"] and all(
+        not r.buttons for r in replies[:-1]
+    )
 
 
 def test_long_sections_split_on_lines_and_never_exceed_the_limit(monkeypatch):
-    monkeypatch.setattr(config, "GROUND_NUMBERS", False)  # the item numbers are filler, not figures
+    monkeypatch.setattr(
+        config, "GROUND_NUMBERS", False
+    )  # the item numbers are filler, not figures
     items = "\n".join(f"• סעיף מספר {i} עם הסבר קצר על הזכאות" for i in range(80))
     _tagged(monkeypatch, f"[[SUMMARY]]\nתקציר\n[[ENTITLEMENTS]]\n{items}")
     conversation.reset("d3")
@@ -405,7 +472,9 @@ def test_long_sections_split_on_lines_and_never_exceed_the_limit(monkeypatch):
     conversation.handle_message("d3", text="מה מגיע לי אחרי פציעה קשה בעבודה")
     bodies = [r.body for r in conversation.handle_message("d3", button_id="details:1")]
     assert len(bodies) > 1 and all(len(b) <= 920 for b in bodies)
-    assert all(b.rstrip().split("\n")[-1].startswith("•") for b in bodies)  # cut between items
+    assert all(
+        b.rstrip().split("\n")[-1].startswith("•") for b in bodies
+    )  # cut between items
 
 
 def test_summary_only_answer_has_no_details_button(monkeypatch):
@@ -443,8 +512,8 @@ def test_followup_history_holds_the_plain_answer_not_the_tags(monkeypatch):
 
 
 def test_the_prompt_asks_for_the_tagged_format():
-    from chatbot.rag.generator._prompt import build_system
     from app.whatsapp.answer import SECTION_ORDER
+    from chatbot.rag.generator._prompt import build_system
 
     prompt = build_system("Hebrew")
     assert "[[SUMMARY]]" in prompt and all(f"[[{k}]]" in prompt for k in SECTION_ORDER)

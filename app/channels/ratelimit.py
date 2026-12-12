@@ -21,7 +21,9 @@ class RateLimiter:
     full, keys with no recent events are dropped first, then the oldest.
     """
 
-    def __init__(self, limit: int, window: float = 60.0, max_keys: int = 10_000) -> None:
+    def __init__(
+        self, limit: int, window: float = 60.0, max_keys: int = 10_000
+    ) -> None:
         self.limit = limit
         self.window = window
         self.max_keys = max_keys

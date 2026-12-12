@@ -77,15 +77,13 @@ from pathlib import Path
 
 from app.i18n import TEXTS, Language
 from app.language import detect_language
-from app.whatsapp import config
+from app.whatsapp import answer as answer_text
+from app.whatsapp import config, handoff, pii, retention, stats, support, votes
 from app.whatsapp.pipeline_singleton import get_pipeline
 from app.whatsapp.reporting import build_report, get_report_store
 from app.whatsapp.sessions import get_session_store
 from app.whatsapp.users import get_user_store, user_key
-from chatbot.rag.documents import format_citation
-from app.whatsapp import answer as answer_text
-from app.whatsapp import handoff, pii, retention, stats, support, votes
-from chatbot.rag.documents import freshness
+from chatbot.rag.documents import format_citation, freshness
 from chatbot.rag.pipeline.pipeline import DEFAULT_CONTEXT_ANCHOR
 
 logger = logging.getLogger("whatsapp.conversation")
@@ -172,7 +170,9 @@ _REPORT_KEYWORDS = frozenset(
 class Step(Enum):
     WELCOME = auto()  # first contact: detect the language
     QUERY = auto()  # the steady state — a message is a question, answered at once
-    CLARIFY = auto()  # one question back when the question named nothing ("what happened?")
+    CLARIFY = (
+        auto()
+    )  # one question back when the question named nothing ("what happened?")
     REFINE = auto()  # opt-in: the user tapped "Add details" after an answer
     # The report exchange: consent, then two optional questions.
     REPORT_CONSENT = auto()
@@ -398,7 +398,9 @@ def take_trace(wa_id: str) -> dict | None:
     return trace
 
 
-def _embedding_similarity(sentences: list[str], passages: list[str]) -> list[list[float]]:
+def _embedding_similarity(
+    sentences: list[str], passages: list[str]
+) -> list[list[float]]:
     """Cosine of each sentence with each passage, by the pipeline's own embedder."""
     import numpy as np
 
@@ -424,7 +426,9 @@ def support_report(trace: dict | None) -> dict | None:
         return None
     try:
         return support.analyse(
-            data["answer"], data["passages"], hebrew=data["hebrew"],
+            data["answer"],
+            data["passages"],
+            hebrew=data["hebrew"],
             similarity=None if data["hebrew"] else _embedding_similarity,
         )
     except Exception:  # noqa: BLE001 — a tester aid must not break the reply
@@ -482,7 +486,9 @@ def ask_first(wa_id: str, text: str) -> list[Reply]:
     if config.IS_DEV:
         return handle_message(wa_id, text)
     with _Serialized(wa_id):
-        _dispatch(wa_id, None, None)  # creates the session (restoring a returning user's)
+        _dispatch(
+            wa_id, None, None
+        )  # creates the session (restoring a returning user's)
         session = _SESSIONS.get(wa_id)
         if session is not None:
             session.language = detect_language(text) or session.language
@@ -634,7 +640,9 @@ def _persist(session: Session) -> None:
     try:
         # Nothing worth a restart's memory until a question has been asked (a fresh
         # or just-restarted session would only store its language).
-        if session.step not in _PERSISTED_STEPS or not (session.query or session.history):
+        if session.step not in _PERSISTED_STEPS or not (
+            session.query or session.history
+        ):
             return
         store.save(
             session.user_key,
@@ -767,7 +775,9 @@ def _dispatch(
     # Asking for a person to get back starts from that reply, and from any step. With the
     # handoff switched off (or a stale button after it was), it is just the help reply.
     if button_id == _HANDOFF:
-        return _start_handoff(wa_id, session) if config.HANDOFF else [_help_reply(session)]
+        return (
+            _start_handoff(wa_id, session) if config.HANDOFF else [_help_reply(session)]
+        )
 
     # "Show sources" likewise works from any step and leaves the step alone.
     if button_id and button_id.startswith(_SOURCES_PREFIX):
@@ -847,7 +857,9 @@ def _help_reply(session: Session) -> Reply:
 def _start_handoff(wa_id: str, session: Session) -> list[Reply]:
     """Snapshot the conversation and explain what approving would share."""
     session.report = None  # one consent exchange at a time
-    session.handoff = HandoffDraft(turns=list(session.transcript), channel=handoff.channel_of(wa_id))
+    session.handoff = HandoffDraft(
+        turns=list(session.transcript), channel=handoff.channel_of(wa_id)
+    )
     session.step = Step.HANDOFF_CONSENT
     return _reprompt(session)
 
@@ -862,7 +874,9 @@ def _handle_handoff_consent(session: Session, button_id: str | None) -> list[Rep
     return _reprompt(session)
 
 
-def _handle_handoff_need(session: Session, text: str | None, button_id: str | None) -> list[Reply]:
+def _handle_handoff_need(
+    session: Session, text: str | None, button_id: str | None
+) -> list[Reply]:
     if button_id == _HANDOFF_CANCEL:
         return _cancel_handoff(session)
     if button_id != _SKIP and text and text.strip():
@@ -871,14 +885,21 @@ def _handle_handoff_need(session: Session, text: str | None, button_id: str | No
     return _reprompt(session)
 
 
-def _handle_handoff_contact(session: Session, text: str | None, button_id: str | None) -> list[Reply]:
+def _handle_handoff_contact(
+    session: Session, text: str | None, button_id: str | None
+) -> list[Reply]:
     """A request nobody can answer is a promise we cannot keep: no contact, no request.
     Anything without a phone number or an email is asked again, with the way out."""
     t = TEXTS[session.language]
     if button_id == _HANDOFF_CANCEL:
         return _cancel_handoff(session)
     if not handoff.looks_like_contact((text or "").strip()):
-        return [Reply(t.HANDOFF_CONTACT_INVALID.value, buttons=[(_HANDOFF_CANCEL, t.REPORT_CANCEL.value)])]
+        return [
+            Reply(
+                t.HANDOFF_CONTACT_INVALID.value,
+                buttons=[(_HANDOFF_CANCEL, t.REPORT_CANCEL.value)],
+            )
+        ]
     return _save_handoff(session, text.strip())
 
 
@@ -929,7 +950,9 @@ def _handle_welcome(session: Session, text: str | None) -> list[Reply]:
         note = t.OPENING_NOTE.value
         if session.after_expiry:
             note = f"{t.NEW_CONVERSATION.value}\n\n{note}"
-        return [Reply(note, buttons=_switch_buttons(session.language))] + _handle_query(session, text)
+        return [Reply(note, buttons=_switch_buttons(session.language))] + _handle_query(
+            session, text
+        )
     session.pending_query = pii.scrub((text or "").strip())
 
     # The dev notice goes first, before anything else has been said: under
@@ -962,10 +985,29 @@ def _welcome_parts(session: Session) -> list[str]:
     return parts
 
 
-_GREETINGS = frozenset({
-    "שלום", "היי", "הי", "אהלן", "בוקר", "ערב", "צהריים", "hi", "hello", "hey", "good",
-    "مرحبا", "مرحباً", "اهلا", "أهلا", "اهلين", "سلام", "صباح", "مساء",
-})
+_GREETINGS = frozenset(
+    {
+        "שלום",
+        "היי",
+        "הי",
+        "אהלן",
+        "בוקר",
+        "ערב",
+        "צהריים",
+        "hi",
+        "hello",
+        "hey",
+        "good",
+        "مرحبا",
+        "مرحباً",
+        "اهلا",
+        "أهلا",
+        "اهلين",
+        "سلام",
+        "صباح",
+        "مساء",
+    }
+)
 _OPENING_MIN_LETTERS = 15
 _OPENING_MIN_WORDS = 4
 
@@ -976,7 +1018,10 @@ def _is_clear_question(text: str | None) -> bool:
     not one: the cost of a wrong "no" is retyping the question, of a wrong "yes" an
     answer to "hello"."""
     words = (text or "").split()
-    if len(words) < _OPENING_MIN_WORDS or sum(ch.isalpha() for ch in text) < _OPENING_MIN_LETTERS:
+    if (
+        len(words) < _OPENING_MIN_WORDS
+        or sum(ch.isalpha() for ch in text) < _OPENING_MIN_LETTERS
+    ):
         return False
     first = words[0].strip(",.!?:;\"'").lower()
     if first in _GREETINGS and "?" not in text and "؟" not in text:
@@ -996,12 +1041,22 @@ def _switch_language(session: Session, code: str) -> list[Reply]:
         # there is no question to collect yet — just move on to asking for one.
         session.step = Step.QUERY
     replies = _reprompt(session)
-    if session.step is Step.QUERY and not session.query and not session.answers and not session.returning:
+    if (
+        session.step is Step.QUERY
+        and not session.query
+        and not session.answers
+        and not session.returning
+    ):
         # Someone who could not read the first message taps their language: they have not
         # yet seen how to restart, report or reach a person, so they get all of it in
         # the language they chose, not just the question.
         parts = [_dev_notice(session.language)] if config.IS_DEV else []
-        return [Reply("\n\n".join(parts + _welcome_parts(session)), buttons=_switch_buttons(session.language))]
+        return [
+            Reply(
+                "\n\n".join(parts + _welcome_parts(session)),
+                buttons=_switch_buttons(session.language),
+            )
+        ]
     # Correcting the language is the realistic case for someone who could not
     # read the welcome — which in dev mode is where the notice was. Repeat it in
     # the language they just chose, while there is still nothing recorded but
@@ -1009,7 +1064,8 @@ def _switch_language(session: Session, code: str) -> list[Reply]:
     if config.IS_DEV and not session.query and replies:
         t = TEXTS[session.language]
         replies[0] = Reply(
-            f"{_dev_notice(session.language)}\n\n{replies[0].body}", buttons=replies[0].buttons
+            f"{_dev_notice(session.language)}\n\n{replies[0].body}",
+            buttons=replies[0].buttons,
         )
     return replies
 
@@ -1086,7 +1142,12 @@ def _handle_query(session: Session, text: str | None) -> list[Reply]:
     session.query = " ".join(p for p in (session.pending_query, new_text) if p)
     session.pending_query = ""  # consumed; later questions stand alone
     if not config.COLLECT_FACTS:
-        if config.CLARIFY and not session.history and session.answers == 0 and answer_text.is_ambiguous(session.query):
+        if (
+            config.CLARIFY
+            and not session.history
+            and session.answers == 0
+            and answer_text.is_ambiguous(session.query)
+        ):
             session.step = Step.CLARIFY
             return [_clarify_reply(session)]
         return _run_pipeline(session)
@@ -1106,7 +1167,9 @@ def _clarify_reply(session: Session) -> Reply:
     )
 
 
-def _handle_clarify(session: Session, text: str | None, button_id: str | None) -> list[Reply]:
+def _handle_clarify(
+    session: Session, text: str | None, button_id: str | None
+) -> list[Reply]:
     """The answer to "what happened?": a button, or the person's own words. Either way
     it is added to the question and the answer is made; nothing else is asked."""
     if button_id and button_id.startswith(_CLARIFY_PREFIX):
@@ -1126,7 +1189,9 @@ def _handle_clarify(session: Session, text: str | None, button_id: str | None) -
     return _run_pipeline(session)
 
 
-def _log_grounding(session: Session, before: str, after: str, figures: list[str], sources: list[str]) -> None:
+def _log_grounding(
+    session: Session, before: str, after: str, figures: list[str], sources: list[str]
+) -> None:
     """Observation mode: keep what the check would have changed, for a person to classify
     (a false removal, or a real catch). Texts are scrubbed like every stored text."""
     row = {
@@ -1150,13 +1215,19 @@ def _log_grounding(session: Session, before: str, after: str, figures: list[str]
 def _with_details(session: Session) -> str:
     """The question plus the event details the person added, so the model sees what the
     retrieval was steered by (not only the search)."""
-    if session.context and session.context != DEFAULT_CONTEXT_ANCHOR and session.context not in session.query:
+    if (
+        session.context
+        and session.context != DEFAULT_CONTEXT_ANCHOR
+        and session.context not in session.query
+    ):
         return f"{session.query}\n({t_details(session)}: {session.context})"
     return session.query
 
 
 def t_details(session: Session) -> str:
-    return {"he": "פרטים שנמסרו", "ar": "تفاصيل أضافها المستخدم"}.get(session.language.value, "Details the user added")
+    return {"he": "פרטים שנמסרו", "ar": "تفاصيل أضافها المستخدم"}.get(
+        session.language.value, "Details the user added"
+    )
 
 
 def _handle_refine(session: Session, text: str | None) -> list[Reply]:
@@ -1317,18 +1388,29 @@ def _reprompt(session: Session) -> list[Reply]:
         return [
             Reply(
                 t.HANDOFF_CONSENT.value,
-                buttons=[(_HANDOFF_APPROVE, t.REPORT_APPROVE.value), (_HANDOFF_CANCEL, t.REPORT_CANCEL.value)],
+                buttons=[
+                    (_HANDOFF_APPROVE, t.REPORT_APPROVE.value),
+                    (_HANDOFF_CANCEL, t.REPORT_CANCEL.value),
+                ],
             )
         ]
     if session.step is Step.HANDOFF_NEED:
         return [
             Reply(
                 t.HANDOFF_NEED_PROMPT.value,
-                buttons=[(_SKIP, t.SKIP.value), (_HANDOFF_CANCEL, t.REPORT_CANCEL.value)],
+                buttons=[
+                    (_SKIP, t.SKIP.value),
+                    (_HANDOFF_CANCEL, t.REPORT_CANCEL.value),
+                ],
             )
         ]
     if session.step is Step.HANDOFF_CONTACT:
-        return [Reply(t.HANDOFF_CONTACT_PROMPT.value, buttons=[(_HANDOFF_CANCEL, t.REPORT_CANCEL.value)])]
+        return [
+            Reply(
+                t.HANDOFF_CONTACT_PROMPT.value,
+                buttons=[(_HANDOFF_CANCEL, t.REPORT_CANCEL.value)],
+            )
+        ]
     if session.step is Step.REPORT_CONTACT:
         return [Reply(t.REPORT_CONTACT_PROMPT.value, buttons=[(_SKIP, t.SKIP.value)])]
     if session.step is Step.EVENT:
@@ -1356,7 +1438,11 @@ def _translate_for_retrieval(pipeline, question: str, query: str) -> str:
     if getattr(pipeline, "translator", None) is not None:
         return query  # the pipeline's own translator (EILAF_TRANSLATOR) handles it in retrieve()
     translate = getattr(pipeline.generator, "translate", None)
-    if not (config.TRANSLATE_QUERIES and translate and answer_text.needs_translation(question)):
+    if not (
+        config.TRANSLATE_QUERIES
+        and translate
+        and answer_text.needs_translation(question)
+    ):
         return query
     try:
         hebrew = translate(question, "Hebrew")
@@ -1381,30 +1467,55 @@ def _run_pipeline(session: Session) -> list[Reply]:
         scored = getattr(pipeline, "retrieve_scored", None)
         if scored is not None:
             contexts, best = scored(
-                translated, session.facts or None, context=session.context, language=language
+                translated,
+                session.facts or None,
+                context=session.context,
+                language=language,
             )
         else:
-            contexts, best = pipeline.retrieve(
-                translated, session.facts or None, context=session.context, language=language
-            ), None
+            contexts, best = (
+                pipeline.retrieve(
+                    translated,
+                    session.facts or None,
+                    context=session.context,
+                    language=language,
+                ),
+                None,
+            )
     expired = []
     stale_since = None
     if contexts and config.DROP_EXPIRED:
         today = datetime.now(UTC).date()
-        expired = [d for d in contexts if freshness.status(d.meta, today, config.STALE_DAYS) == "expired"]
+        expired = [
+            d
+            for d in contexts
+            if freshness.status(d.meta, today, config.STALE_DAYS) == "expired"
+        ]
         if expired:
-            logger.warning("not answering from expired passages: %s", sorted({d.source for d in expired}))
+            logger.warning(
+                "not answering from expired passages: %s",
+                sorted({d.source for d in expired}),
+            )
             contexts = [d for d in contexts if d not in expired]
     if contexts:
         today = datetime.now(UTC).date()
         dated = [
-            freshness.as_of(d.meta) for d in contexts
+            freshness.as_of(d.meta)
+            for d in contexts
             if freshness.status(d.meta, today, config.STALE_DAYS) == "stale"
         ]
         stale_since = min(dated) if dated else None
-    too_far = bool(contexts) and config.MIN_SIMILARITY > 0 and best is not None and best < config.MIN_SIMILARITY
+    too_far = (
+        bool(contexts)
+        and config.MIN_SIMILARITY > 0
+        and best is not None
+        and best < config.MIN_SIMILARITY
+    )
     if too_far:
-        logger.info("best match %.3f is below EILAF_MIN_SIMILARITY; answering 'no information'", best)
+        logger.info(
+            "best match %.3f is below EILAF_MIN_SIMILARITY; answering 'no information'",
+            best,
+        )
         contexts = []
     retrieved = time.monotonic()
     # Retrieval already succeeded; a generator key/quota error still lets us show
@@ -1420,7 +1531,9 @@ def _run_pipeline(session: Session) -> list[Reply]:
     else:
         try:
             answer = pipeline.generator.generate(
-                answer_text.with_history(_with_details(session), history, _HISTORY_NOTE),
+                answer_text.with_history(
+                    _with_details(session), history, _HISTORY_NOTE
+                ),
                 contexts,
                 session.language.prompt_name,
             )
@@ -1433,13 +1546,19 @@ def _run_pipeline(session: Session) -> list[Reply]:
     ungrounded: list[str] = []
     unverified = False
     grounding: dict | None = None
-    shown_contexts = list(contexts)  # what the trace shows, even if the answer is withheld
+    shown_contexts = list(
+        contexts
+    )  # what the trace shows, even if the answer is withheld
     if contexts and not failed and not limited and config.GROUND_NUMBERS:
         sources = [d.text or "" for d in contexts]
-        sources += [str(c) for d in contexts for c in (getattr(d, "citations", None) or [])]
+        sources += [
+            str(c) for d in contexts for c in (getattr(d, "citations", None) or [])
+        ]
         # What the user typed is not evidence: an amount they suggested must not vouch
         # for the same amount in the answer.
-        checked, ungrounded, grounding_details = answer_text.ground_report(answer, sources)
+        checked, ungrounded, grounding_details = answer_text.ground_report(
+            answer, sources
+        )
         grounding = {
             "mode": config.GROUND_MODE,
             "before": answer,
@@ -1450,11 +1569,14 @@ def _run_pipeline(session: Session) -> list[Reply]:
             # compared word for word, so that one check is skipped (the others run).
             "answer_language": session.language.value,
             "source_language": "he",
-            "checks_run": ["figure", "unit", "condition"] + (["topic"] if session.language is Language.HEBREW else []),
+            "checks_run": ["figure", "unit", "condition"]
+            + (["topic"] if session.language is Language.HEBREW else []),
             "checks_skipped": [] if session.language is Language.HEBREW else ["topic"],
         }
         if ungrounded:
-            logger.warning("figures not in the sources, sentences removed: %s", ungrounded)
+            logger.warning(
+                "figures not in the sources, sentences removed: %s", ungrounded
+            )
             if config.GROUND_MODE == "observe":
                 _log_grounding(session, answer, checked, ungrounded, sources)
             else:
@@ -1518,12 +1640,22 @@ def _run_pipeline(session: Session) -> list[Reply]:
         ],
     }
 
-    sections = answer_text.parse_sections(answer) if (contexts and not failed and not limited) else None
-    shown = sections["SUMMARY"] if sections else answer_text.plain(answer)  # never show a stray tag
+    sections = (
+        answer_text.parse_sections(answer)
+        if (contexts and not failed and not limited)
+        else None
+    )
+    shown = (
+        sections["SUMMARY"] if sections else answer_text.plain(answer)
+    )  # never show a stray tag
     # "Answer:" heads an answer. An apology, a "could not verify" or "no information" is not
     # one, and reading "Answer: something went wrong" is odd.
     answered = bool(contexts) and not failed and not limited
-    body = f"{t.ANSWER.value}:\n{shown or t.NO_ANSWER.value}" if answered else (shown or t.NO_ANSWER.value)
+    body = (
+        f"{t.ANSWER.value}:\n{shown or t.NO_ANSWER.value}"
+        if answered
+        else (shown or t.NO_ANSWER.value)
+    )
     if (failed or not contexts) and _support(session.language):
         body += f"\n\n{_support(session.language)}"
     elif contexts and not failed and not limited:
@@ -1536,7 +1668,9 @@ def _run_pipeline(session: Session) -> list[Reply]:
             body += f"\n{_support(session.language)}"
     if not failed and contexts and answer and not limited:
         session.history = [h for h in session.history if h[0] != session.asked]
-        session.history.append((session.asked or session.query, answer_text.plain(answer)))
+        session.history.append(
+            (session.asked or session.query, answer_text.plain(answer))
+        )
         del session.history[:-_HISTORY_KEEP]
 
     # Layers: the summary now, the rest on request. Sources stay behind a button
@@ -1572,7 +1706,9 @@ def _run_pipeline(session: Session) -> list[Reply]:
             session.details.pop(n - _MAX_SOURCES, None)
             layers.append((f"{_DETAILS_PREFIX}{n}", t.DETAILS_BUTTON.value))
         if sections.get("HOW_TO_CLAIM"):
-            session.steps[n] = answer_text.detail_messages({"HOW_TO_CLAIM": sections["HOW_TO_CLAIM"]}, titles)
+            session.steps[n] = answer_text.detail_messages(
+                {"HOW_TO_CLAIM": sections["HOW_TO_CLAIM"]}, titles
+            )
             session.steps.pop(n - _MAX_SOURCES, None)
             layers.append((f"{_NEXT_PREFIX}{n}", t.NEXT_STEP_BUTTON.value))
     if layers:
@@ -1604,12 +1740,21 @@ def _after_reading(session: Session, key: str) -> list[tuple[str, str]]:
     """The buttons under the last message of a layer: rate it (once), or more options."""
     t = TEXTS[session.language]
     buttons: list[tuple[str, str]] = []
-    if key.isdecimal() and int(key) in session.vote_meta and int(key) not in session.voted:
-        buttons += [(f"{_VOTE_PREFIX}{key}:up", t.HELPED_BUTTON.value), (f"{_VOTE_PREFIX}{key}:down", t.NOT_HELPED_BUTTON.value)]
+    if (
+        key.isdecimal()
+        and int(key) in session.vote_meta
+        and int(key) not in session.voted
+    ):
+        buttons += [
+            (f"{_VOTE_PREFIX}{key}:up", t.HELPED_BUTTON.value),
+            (f"{_VOTE_PREFIX}{key}:down", t.NOT_HELPED_BUTTON.value),
+        ]
     return buttons + [(f"{_MORE_PREFIX}{key}", t.MORE_BUTTON.value)]
 
 
-def _layer(session: Session, messages: list[str] | None, key: str, unavailable: str) -> list[Reply]:
+def _layer(
+    session: Session, messages: list[str] | None, key: str, unavailable: str
+) -> list[Reply]:
     if not messages:
         return [Reply(unavailable)]
     replies = [Reply(m) for m in messages]
@@ -1620,13 +1765,23 @@ def _layer(session: Session, messages: list[str] | None, key: str, unavailable: 
 def _show_details(session: Session, key: str) -> list[Reply]:
     """The sections behind "Full details", one message each; choices on the last."""
     t = TEXTS[session.language]
-    return _layer(session, session.details.get(int(key)) if key.isdecimal() else None, key, t.DETAILS_UNAVAILABLE.value)
+    return _layer(
+        session,
+        session.details.get(int(key)) if key.isdecimal() else None,
+        key,
+        t.DETAILS_UNAVAILABLE.value,
+    )
 
 
 def _show_next_steps(session: Session, key: str) -> list[Reply]:
     """Just the how-to-claim section: what to do, in order."""
     t = TEXTS[session.language]
-    return _layer(session, session.steps.get(int(key)) if key.isdecimal() else None, key, t.NEXT_STEP_UNAVAILABLE.value)
+    return _layer(
+        session,
+        session.steps.get(int(key)) if key.isdecimal() else None,
+        key,
+        t.NEXT_STEP_UNAVAILABLE.value,
+    )
 
 
 def _show_more(session: Session, key: str) -> list[Reply]:

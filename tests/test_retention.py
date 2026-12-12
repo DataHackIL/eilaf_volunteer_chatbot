@@ -5,8 +5,6 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from app.i18n import EnglishText, HebrewText
 from app.whatsapp import config, conversation, retention
 from app.whatsapp.retention import purge_directory
@@ -37,7 +35,9 @@ def test_old_conversations_go_and_recent_ones_stay(tmp_path):
         [f"chats/{_day(91)}/1-a.json", f"logs/{_day(120)}/x.log"]
     )
     assert not old.exists() and not logs.exists() and edge.exists() and new.exists()
-    assert not (tmp_path / "chats" / _day(91)).exists()  # the emptied date folders went too
+    assert not (
+        tmp_path / "chats" / _day(91)
+    ).exists()  # the emptied date folders went too
 
 
 def test_a_file_without_a_dated_path_is_judged_by_its_mtime(tmp_path):
@@ -55,8 +55,12 @@ def _line(days_ago, **extra):
 
 def test_jsonl_files_are_trimmed_record_by_record(tmp_path):
     path = _put(
-        tmp_path, "feedback/feedback.jsonl",
-        "\n".join([_line(100, q="old"), _line(10, q="new"), "not json", _line(95, q="old2")]) + "\n",
+        tmp_path,
+        "feedback/feedback.jsonl",
+        "\n".join(
+            [_line(100, q="old"), _line(10, q="new"), "not json", _line(95, q="old2")]
+        )
+        + "\n",
     )
     result = purge_directory(tmp_path, 90, NOW)
     assert result.records == 2
@@ -126,13 +130,24 @@ def test_the_notice_says_how_long_conversations_are_kept(monkeypatch):
     assert notice.startswith(EnglishText.DEV_NOTICE.value) and "90 days" in notice
     assert "90" in conversation._dev_notice(conversation.Language.HEBREW)
     monkeypatch.setattr(config, "RETENTION_DAYS", 0)
-    assert conversation._dev_notice(conversation.Language.HEBREW) == HebrewText.DEV_NOTICE.value
+    assert (
+        conversation._dev_notice(conversation.Language.HEBREW)
+        == HebrewText.DEV_NOTICE.value
+    )
 
 
-def test_the_grounding_log_at_the_top_level_is_trimmed_by_record_not_kept_while_it_is_written_to(tmp_path):
+def test_the_grounding_log_at_the_top_level_is_trimmed_by_record_not_kept_while_it_is_written_to(
+    tmp_path,
+):
     old = {"at": (NOW - timedelta(days=100)).isoformat(), "question": "ישן"}
     new = {"at": (NOW - timedelta(days=2)).isoformat(), "question": "חדש"}
-    path = _put(tmp_path, "grounding.jsonl", "\n".join(json.dumps(r, ensure_ascii=False) for r in (old, new)) + "\n")
+    path = _put(
+        tmp_path,
+        "grounding.jsonl",
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in (old, new)) + "\n",
+    )
     result = purge_directory(tmp_path, 90, now=NOW)
     assert result.records == 1
-    assert "ישן" not in path.read_text(encoding="utf-8") and "חדש" in path.read_text(encoding="utf-8")
+    assert "ישן" not in path.read_text(encoding="utf-8") and "חדש" in path.read_text(
+        encoding="utf-8"
+    )

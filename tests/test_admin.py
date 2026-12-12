@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.whatsapp import admin, config, pipeline_singleton, server
+from app.whatsapp import config, pipeline_singleton, server
 from chatbot.rag.documents.documents import Document
 from chatbot.rag.generator import ContextEchoGenerator
 from chatbot.rag.pipeline import RAGPipeline
@@ -24,7 +24,11 @@ class _Emb:
 
 @pytest.fixture
 def served(monkeypatch, tmp_path):
-    old = RAGPipeline([Document(text="old", source="a.json", id="a#1")], _Emb(), ContextEchoGenerator())
+    old = RAGPipeline(
+        [Document(text="old", source="a.json", id="a#1")],
+        _Emb(),
+        ContextEchoGenerator(),
+    )
     monkeypatch.setattr(pipeline_singleton, "_current", old)
     monkeypatch.setattr(config, "ADMIN_TOKEN", "s3cret")
     monkeypatch.setattr(pipeline_singleton, "DEFAULT_STATIC_DIR", tmp_path)
@@ -32,7 +36,9 @@ def served(monkeypatch, tmp_path):
 
 
 def _write(dir_, n):
-    (dir_ / "docs.txt").write_text("\n\n".join(f"סעיף {i}: זכות מספר {i}" for i in range(n)), encoding="utf-8")
+    (dir_ / "docs.txt").write_text(
+        "\n\n".join(f"סעיף {i}: זכות מספר {i}" for i in range(n)), encoding="utf-8"
+    )
 
 
 def test_reload_swaps_the_corpus_and_reuses_the_embedder(served):
@@ -51,23 +57,41 @@ def test_an_empty_corpus_keeps_the_old_one(served):
     assert pipeline_singleton.get_pipeline() is old
 
 
-def test_the_endpoint_is_404_without_a_token_and_403_with_a_wrong_one(served, monkeypatch):
+def test_the_endpoint_is_404_without_a_token_and_403_with_a_wrong_one(
+    served, monkeypatch
+):
     client = TestClient(server.app)
     monkeypatch.setattr(config, "ADMIN_TOKEN", "")
-    assert client.post("/admin/reload-corpus", headers={"X-Admin-Token": "x"}).status_code == 404
+    assert (
+        client.post("/admin/reload-corpus", headers={"X-Admin-Token": "x"}).status_code
+        == 404
+    )
     monkeypatch.setattr(config, "ADMIN_TOKEN", "s3cret")
     assert client.post("/admin/reload-corpus").status_code == 403
-    assert client.post("/admin/reload-corpus", headers={"X-Admin-Token": "nope"}).status_code == 403
+    assert (
+        client.post(
+            "/admin/reload-corpus", headers={"X-Admin-Token": "nope"}
+        ).status_code
+        == 403
+    )
 
 
 def test_the_endpoint_reloads_and_reports(served):
     old, d = served
     _write(d, 4)
-    res = TestClient(server.app).post("/admin/reload-corpus", headers={"X-Admin-Token": "s3cret"})
-    assert res.status_code == 200 and res.json()["passages_before"] == 1 and res.json()["passages_after"] >= 1
+    res = TestClient(server.app).post(
+        "/admin/reload-corpus", headers={"X-Admin-Token": "s3cret"}
+    )
+    assert (
+        res.status_code == 200
+        and res.json()["passages_before"] == 1
+        and res.json()["passages_after"] >= 1
+    )
 
 
 def test_a_failed_reload_is_a_500_and_the_old_corpus_serves(served):
     old, d = served  # nothing written: empty dir
-    res = TestClient(server.app).post("/admin/reload-corpus", headers={"X-Admin-Token": "s3cret"})
+    res = TestClient(server.app).post(
+        "/admin/reload-corpus", headers={"X-Admin-Token": "s3cret"}
+    )
     assert res.status_code == 500 and pipeline_singleton.get_pipeline() is old

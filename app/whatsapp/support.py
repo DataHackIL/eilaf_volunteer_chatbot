@@ -57,7 +57,9 @@ MIN_CONTENT_WORDS = 3  # shorter than this is a heading or a stub, not a claim
 def _norm(word: str) -> str:
     """A word without a Hebrew prefix letter (twice, for "ובה…"), lowercased."""
     word = word.lower()
-    for _ in range(3):  # 3 passes, so a word that loses a letter too many still matches itself
+    for _ in range(
+        3
+    ):  # 3 passes, so a word that loses a letter too many still matches itself
         if len(word) >= 4 and word[0] in _PREFIXES and "א" <= word[0] <= "ת":
             word = word[1:]
     return word
@@ -84,12 +86,14 @@ def split_sentences(answer: str) -> list[tuple[str, list[int]]]:
     merged: list[str] = []
     for line in _TAG.sub("\n", answer or "").splitlines():
         line = _BULLET.sub("", line).strip()
-        for index, piece in enumerate(p.strip() for p in _SENTENCE_END.split(line) if p.strip()):
+        for index, piece in enumerate(
+            p.strip() for p in _SENTENCE_END.split(line) if p.strip()
+        ):
             # "...sentence. [1, 3] Next one": the leading marker closes the sentence before it.
             lead = _LEADING_MARKERS.match(piece)
             if index and lead and merged:
                 merged[-1] += " " + lead.group(1).strip()
-                piece = piece[lead.end():].strip()
+                piece = piece[lead.end() :].strip()
             if piece:
                 merged.append(piece)
     out: list[tuple[str, list[int]]] = []
@@ -98,7 +102,9 @@ def split_sentences(answer: str) -> list[tuple[str, list[int]]]:
         for group in _MARKER.findall(piece):
             cited += [int(n) for n in re.findall(r"\d+", group)]
         # The marker goes together with the space before it, so "...text [1]." closes up.
-        out.append((re.sub(r"\s+", " ", _MARKER_WITH_SPACE.sub("", piece)).strip(), cited))
+        out.append(
+            (re.sub(r"\s+", " ", _MARKER_WITH_SPACE.sub("", piece)).strip(), cited)
+        )
     return [(text, cited) for text, cited in out if text]
 
 
@@ -137,14 +143,19 @@ def analyse(
         if len(words) < MIN_CONTENT_WORDS:
             continue
         lexical = [
-            (len([w for w in words if w in pw]) / len(words)) if pw else 0.0 for pw in passage_words
+            (len([w for w in words if w in pw]) / len(words)) if pw else 0.0
+            for pw in passage_words
         ]
         emb = sims[i] if sims is not None else None
         scores = emb if use_embedding else lexical
         if not scores:
             continue
         best = max(range(len(scores)), key=scores.__getitem__)
-        strong, medium = (EMBEDDING_STRONG, EMBEDDING_MEDIUM) if use_embedding else (LEXICAL_STRONG, LEXICAL_MEDIUM)
+        strong, medium = (
+            (EMBEDDING_STRONG, EMBEDDING_MEDIUM)
+            if use_embedding
+            else (LEXICAL_STRONG, LEXICAL_MEDIUM)
+        )
         cited_ok = [n for n in cited if 1 <= n <= len(scores)]
         cited_best = max((scores[n - 1] for n in cited_ok), default=None)
         rows.append(
@@ -162,7 +173,9 @@ def analyse(
                 "embedding": None if emb is None else round(emb[best], 3),
             }
         )
-    counts = {k: sum(1 for r in rows if r["level"] == k) for k in ("strong", "medium", "none")}
+    counts = {
+        k: sum(1 for r in rows if r["level"] == k) for k in ("strong", "medium", "none")
+    }
     return {
         "method": "embedding" if use_embedding else "lexical",
         "calibrated": False,

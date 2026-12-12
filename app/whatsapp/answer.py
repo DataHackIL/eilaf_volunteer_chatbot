@@ -30,9 +30,34 @@ _RULE = re.compile(r"^\s*([-*_]\s*){3,}$", re.MULTILINE)
 _FOLLOWUP_ALWAYS_WORDS = 3
 _FOLLOWUP_MAX_WORDS = 8
 _FOLLOWUP_CUES = (
-    "גם", "אבל", "אז", "ואם", "מה לגבי", "ומה", "ואיך", "ולמה", "ומתי", "והאם", "כמה זמן",
-    "كمان", "طيب", "وإذا", "وشو", "وكيف", "ماذا عن", "وماذا", "ومتى",
-    "and", "also", "but", "so", "what about", "how about", "what if", "and if", "then",
+    "גם",
+    "אבל",
+    "אז",
+    "ואם",
+    "מה לגבי",
+    "ומה",
+    "ואיך",
+    "ולמה",
+    "ומתי",
+    "והאם",
+    "כמה זמן",
+    "كمان",
+    "طيب",
+    "وإذا",
+    "وشو",
+    "وكيف",
+    "ماذا عن",
+    "وماذا",
+    "ومتى",
+    "and",
+    "also",
+    "but",
+    "so",
+    "what about",
+    "how about",
+    "what if",
+    "and if",
+    "then",
 )
 _HISTORY_TURNS = 2
 _HISTORY_ANSWER_CHARS = 600
@@ -99,7 +124,9 @@ def with_history(question: str, history: list[tuple[str, str]], note: str) -> st
 SECTION_ORDER = ("ENTITLEMENTS", "HOW_TO_CLAIM", "CONTACTS", "CAVEATS")
 # Tolerant of case and spaces ("[[ summary ]]"): a model that drifts a little should
 # still be parsed, and above all its tags must never reach the user as text.
-_TAG = re.compile(r"\[\[\s*(SUMMARY|ENTITLEMENTS|HOW_TO_CLAIM|CONTACTS|CAVEATS)\s*\]\]", re.I)
+_TAG = re.compile(
+    r"\[\[\s*(SUMMARY|ENTITLEMENTS|HOW_TO_CLAIM|CONTACTS|CAVEATS)\s*\]\]", re.I
+)
 DETAIL_MESSAGE_CHARS = 900
 
 
@@ -126,7 +153,9 @@ def plain(text: str) -> str:
     sections = parse_sections(text)
     if sections is None:
         return _TAG.sub("", text or "").strip()
-    return "\n\n".join(sections[k] for k in ("SUMMARY", *SECTION_ORDER) if k in sections)
+    return "\n\n".join(
+        sections[k] for k in ("SUMMARY", *SECTION_ORDER) if k in sections
+    )
 
 
 def detail_messages(sections: dict[str, str], titles: dict[str, str]) -> list[str]:
@@ -161,7 +190,7 @@ _THOUSANDS = re.compile(r"^\d{1,3}(?:,\d{3})+$")
 # dollar, day and year, are different units), and with what it is about: the words just
 # before it in the answer must appear in the source sentence that states the figure.
 _UNITS = {
-    "ils": ("שקל", "ש\"ח", "ש״ח", "₪", "nis", "shekel", "שח", "شيكل", "شواكل", "شيقل"),
+    "ils": ("שקל", 'ש"ח', "ש״ח", "₪", "nis", "shekel", "שח", "شيكل", "شواكل", "شيقل"),
     "usd": ("דולר", "dollar", "usd", "$", "دولار"),
     "eur": ("אירו", "יורו", "euro", "eur", "€", "يورو"),
     "hour": ("שעה", "שעות", "hour", "ساعة", "ساعات"),
@@ -176,17 +205,93 @@ _WORD = r"[^\W\d_](?:[^\W\d_]|[\"'״׳])*"
 _UNIT_WINDOW = re.compile(rf"^\W{{0,2}}({_WORD}|[%₪٪$€])(?:\s+({_WORD}))?", re.U)
 # Words that say nothing about *which* entitlement a figure belongs to.
 _NOT_TOPIC = {
-    "מקבלים", "מקבל", "מקבלת", "ניתן", "ניתנת", "משולם", "משולמת", "יינתן", "תינתן", "זכאות", "מגיעה", "מגיעים",
-    "מגיע", "לך", "לכם", "לו", "לה", "זכאי", "זכאית", "זכאים", "תקבל", "תקבלו", "יקבל", "של", "עד", "הוא", "היא",
-    "הם", "את", "על", "עם", "או", "גם", "כל", "רק", "אם", "כי", "לפי", "בסך", "סך", "הכל", "בערך", "כ",
-    "מענק", "סכום", "סיוע", "תשלום", "קצבה", "גובה", "שקל", "שקלים", "ימים", "יום", "חודשים", "חודש", "שנים", "שנה",
-    "לתקופה", "בתוך", "תוך", "במשך", "אחוז", "the", "of", "up", "to", "a", "an", "is", "are", "you", "for", "in",
-    "هو", "من", "إلى", "على", "في", "لك", "حتى",
+    "מקבלים",
+    "מקבל",
+    "מקבלת",
+    "ניתן",
+    "ניתנת",
+    "משולם",
+    "משולמת",
+    "יינתן",
+    "תינתן",
+    "זכאות",
+    "מגיעה",
+    "מגיעים",
+    "מגיע",
+    "לך",
+    "לכם",
+    "לו",
+    "לה",
+    "זכאי",
+    "זכאית",
+    "זכאים",
+    "תקבל",
+    "תקבלו",
+    "יקבל",
+    "של",
+    "עד",
+    "הוא",
+    "היא",
+    "הם",
+    "את",
+    "על",
+    "עם",
+    "או",
+    "גם",
+    "כל",
+    "רק",
+    "אם",
+    "כי",
+    "לפי",
+    "בסך",
+    "סך",
+    "הכל",
+    "בערך",
+    "כ",
+    "מענק",
+    "סכום",
+    "סיוע",
+    "תשלום",
+    "קצבה",
+    "גובה",
+    "שקל",
+    "שקלים",
+    "ימים",
+    "יום",
+    "חודשים",
+    "חודש",
+    "שנים",
+    "שנה",
+    "לתקופה",
+    "בתוך",
+    "תוך",
+    "במשך",
+    "אחוז",
+    "the",
+    "of",
+    "up",
+    "to",
+    "a",
+    "an",
+    "is",
+    "are",
+    "you",
+    "for",
+    "in",
+    "هو",
+    "من",
+    "إلى",
+    "على",
+    "في",
+    "لك",
+    "حتى",
 }
 _CONDITION = re.compile(
     r"מותנ|בתנאי|תנאי|רק אם|רק מי|רק למי|רק מי ש|בכפוף|בתוך|תוך|עד ל|לא יאוחר|לפני ש|אלא אם|למעט|פרט ל|"
     r"conditional|provided|only if|only those|unless|except|must|within|deadline|no later|before|"
-    r"مشروط|بشرط|شريطة|فقط|إلا إذا|الا اذا|باستثناء|خلال|ضمن|لا يتجاوز|قبل", re.I)
+    r"مشروط|بشرط|شريطة|فقط|إلا إذا|الا اذا|باستثناء|خلال|ضمن|لا يتجاوز|قبل",
+    re.I,
+)
 
 
 def _kind(following: str, preceding: str = "") -> str | None:
@@ -221,7 +326,13 @@ _MONEY = {"ils", "usd", "eur"}
 
 
 def _script(word: str) -> str:
-    return "he" if re.search(r"[\u0590-\u05ff]", word) else "ar" if re.search(r"[\u0600-\u06ff]", word) else "en"
+    return (
+        "he"
+        if re.search(r"[\u0590-\u05ff]", word)
+        else "ar"
+        if re.search(r"[\u0600-\u06ff]", word)
+        else "en"
+    )
 
 
 def _same_topic(about: set[str], source_words: set[str]) -> bool:
@@ -252,7 +363,10 @@ def _figures(text: str) -> dict[tuple[str, str | None], list[set[str]]]:
         words = _topic_words(_NUMBER.sub(" ", sentence))
         for m in _NUMBER.finditer(sentence):
             tok = m.group()
-            kind = _kind(sentence[m.end():m.end() + 40], sentence[max(0, m.start() - 3):m.start()])
+            kind = _kind(
+                sentence[m.end() : m.end() + 40],
+                sentence[max(0, m.start() - 3) : m.start()],
+            )
             for variant in {tok, _norm(tok)}:
                 out.setdefault((variant, None), []).append(words)
                 if kind:
@@ -267,7 +381,9 @@ def _significant(token: str, kind: str | None = None) -> bool:
     return len(_SEPARATORS.sub("", token)) >= 2 or kind is not None
 
 
-def _grounded(token: str, known: dict, kind: str | None = None, about: set[str] | None = None) -> bool:
+def _grounded(
+    token: str, known: dict, kind: str | None = None, about: set[str] | None = None
+) -> bool:
     """The figure (with its unit) is stated in a source sentence that shares a topic word
     with the words before it in the answer (when it has any)."""
     variants = {token, _norm(token)}
@@ -282,7 +398,9 @@ def _grounded(token: str, known: dict, kind: str | None = None, about: set[str] 
         parts = [p for p in re.split(r"[\-/:]", token) if p]
         return len(parts) > 1 and all(_grounded(p, known, kind, about) for p in parts)
     parts = [p for p in re.split(r"[\-/:]", token) if p]  # "30-60" from "30" and "60"
-    return len(parts) > 1 and all(not _significant(p) or _grounded(p, known) for p in parts)
+    return len(parts) > 1 and all(
+        not _significant(p) or _grounded(p, known) for p in parts
+    )
 
 
 def _why(token: str, known: dict, kind: str | None, about: set[str]) -> str:
@@ -311,15 +429,23 @@ def ground_report(answer: str, sources: list[str]) -> tuple[str, list[str], list
         bad = []
         for m in _NUMBER.finditer(text):
             tok = m.group()
-            kind = _kind(text[m.end():m.end() + 40], text[max(0, m.start() - 3):m.start()])
-            before = " ".join(re.findall(_WORD, text[:m.start()])[-3:])
+            kind = _kind(
+                text[m.end() : m.end() + 40], text[max(0, m.start() - 3) : m.start()]
+            )
+            before = " ".join(re.findall(_WORD, text[: m.start()])[-3:])
             about = _topic_words(before)
             if _significant(tok, kind) and not _grounded(tok, known, kind, about):
                 bad.append(tok)
-                details.append({"figure": tok, "sentence": sentence.strip(), "reason": _why(tok, known, kind, about)})
+                details.append(
+                    {
+                        "figure": tok,
+                        "sentence": sentence.strip(),
+                        "reason": _why(tok, known, kind, about),
+                    }
+                )
         if bad and _CONDITION.search(sentence):
             dropped_condition = True
-            for d in details[-len(bad):]:
+            for d in details[-len(bad) :]:
                 d["reason"] = "condition"
         return not bad
 
@@ -406,6 +532,12 @@ def is_ambiguous(question: str) -> bool:
         if w in _GENERIC:
             return True
         # Hebrew glues "and / the / to / in" onto the word: "והזכויות", "לקבל".
-        return len(w) > 2 and w[0] in _HE_PREFIXES and (w[1:] in _GENERIC or (len(w) > 3 and w[2:] in _GENERIC and w[1] in "הל"))
+        return (
+            len(w) > 2
+            and w[0] in _HE_PREFIXES
+            and (
+                w[1:] in _GENERIC or (len(w) > 3 and w[2:] in _GENERIC and w[1] in "הל")
+            )
+        )
 
     return all(generic(w) for w in words)

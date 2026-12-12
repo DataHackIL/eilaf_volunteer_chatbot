@@ -35,5 +35,15 @@ async def reload_corpus(x_admin_token: str = Header(default="")) -> dict:
         raise HTTPException(500, f"reload failed, old corpus kept: {exc}") from exc
     build.register(fresh)
     after = len(fresh.documents)
-    logger.info("corpus reloaded: %d -> %d passages in %.1fs", before, after, time.monotonic() - started)
-    return {"ok": True, "passages_before": before, "passages_after": after, "build": build.label()}
+    logger.info(
+        "corpus reloaded: %d -> %d passages in %.1fs",
+        before,
+        after,
+        time.monotonic() - started,
+    )
+    return {
+        "ok": True,
+        "passages_before": before,
+        "passages_after": after,
+        "build": build.label(),
+    }

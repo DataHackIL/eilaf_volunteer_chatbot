@@ -13,8 +13,8 @@ query translator, if any, is picked by ``EILAF_TRANSLATOR``.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from app.whatsapp import config
@@ -111,7 +111,9 @@ def reload_pipeline(static_dir: Path | str | None = None) -> RAGPipeline:
 
     documents = load_documents(static_dir)
     if not documents:
-        raise RuntimeError(f"no documents under {static_dir}; keeping the current corpus")
+        raise RuntimeError(
+            f"no documents under {static_dir}; keeping the current corpus"
+        )
     fresh = RAGPipeline(
         documents=documents,
         embedder=old.embedder,

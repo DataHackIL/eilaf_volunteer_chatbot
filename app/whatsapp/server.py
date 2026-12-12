@@ -37,13 +37,24 @@ from contextlib import asynccontextmanager
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.channels import require_channel
-from app.channels import twilio_channel, web
-from app.whatsapp import client, config
-from app.channels import install_log_redaction, notify_if_slow, rate_limiter, who
-from app.whatsapp.conversation import Reply, handle_message, is_live, error_notice, slow_notice, text_only_notice
-from app.whatsapp import build, freshness_check, retention
-from app.whatsapp import admin
+from app.channels import (
+    install_log_redaction,
+    notify_if_slow,
+    rate_limiter,
+    require_channel,
+    twilio_channel,
+    web,
+    who,
+)
+from app.whatsapp import admin, build, client, config, freshness_check, retention
+from app.whatsapp.conversation import (
+    Reply,
+    error_notice,
+    handle_message,
+    is_live,
+    slow_notice,
+    text_only_notice,
+)
 from app.whatsapp.pipeline_singleton import get_pipeline
 from app.whatsapp.reporting import install_log_handler
 
@@ -135,7 +146,11 @@ def _log_wiring() -> None:
         len(config.corpus_files()),
         len(getattr(get_pipeline(), "documents", None) or []),
         store or config.REPORT_DIR,
-        (f"{config.RETENTION_DAYS} days (local files; an S3 bucket needs the lifecycle rule)" if config.RETENTION_DAYS > 0 else "off (EILAF_RETENTION_DAYS=0)"),
+        (
+            f"{config.RETENTION_DAYS} days (local files; an S3 bucket needs the lifecycle rule)"
+            if config.RETENTION_DAYS > 0
+            else "off (EILAF_RETENTION_DAYS=0)"
+        ),
         "on" if config.USER_SALT else "off (EILAF_USER_SALT unset)",
         ", ".join(sorted(config.CHANNELS)),
     )
@@ -151,7 +166,9 @@ def _check_bedrock(generator) -> None:
         text = str(exc)
         transient = "throttled" in text or "unclassified" in text
         if config.IS_PROD and not transient:
-            raise RuntimeError(f"{text} (refusing to start: every answer would fail)") from exc
+            raise RuntimeError(
+                f"{text} (refusing to start: every answer would fail)"
+            ) from exc
         logger.error("%s - answers WILL fail until this is fixed", text)
 
 
@@ -219,8 +236,13 @@ async def verify(request: Request) -> Response:
     """Meta webhook verification: echo the challenge when the token matches."""
     params = request.query_params
     expected = config.require("WHATSAPP_VERIFY_TOKEN", config.VERIFY_TOKEN)
-    if params.get("hub.mode") == "subscribe" and params.get("hub.verify_token") == expected:
-        return Response(content=params.get("hub.challenge", ""), media_type="text/plain")
+    if (
+        params.get("hub.mode") == "subscribe"
+        and params.get("hub.verify_token") == expected
+    ):
+        return Response(
+            content=params.get("hub.challenge", ""), media_type="text/plain"
+        )
     raise HTTPException(status_code=403, detail="verification failed")
 
 
@@ -230,7 +252,9 @@ async def receive(request: Request, background: BackgroundTasks) -> Response:
     _verify_signature(request, raw)
     try:
         data = json.loads(raw or b"{}")
-    except ValueError:  # includes bad UTF-8; a signed body that is not JSON is not retryable
+    except (
+        ValueError
+    ):  # includes bad UTF-8; a signed body that is not JSON is not retryable
         logger.warning("webhook body is not JSON (%d bytes); ignored", len(raw))
         return Response(status_code=200)
     for message in _iter_messages(data):
@@ -249,7 +273,11 @@ async def receive(request: Request, background: BackgroundTasks) -> Response:
         wait = rate_limiter().check(f"meta:{wa_id}")
         if wait:
             # Dropped, not answered: a reply is itself a billable message.
-            logger.warning("rate limit: dropping a message from %s (retry in %.0fs)", who(wa_id), wait)
+            logger.warning(
+                "rate limit: dropping a message from %s (retry in %.0fs)",
+                who(wa_id),
+                wait,
+            )
             continue
         text, button_id = _extract(message)
         background.add_task(_process, wa_id, text, button_id, message_id)
@@ -295,11 +323,14 @@ def _iter_messages(data: dict) -> Iterator[dict]:
     at all — and the unprompted event types above are dropped, so the welcome
     is a reply to the user and never an opening move of our own.
     """
+
     # Shape-checked at every level: the body is signed by Meta, but a new event type
     # or a field turned null must cost one ignored event, not a 500 that Meta retries.
     def items(value, key):
         found = value.get(key) if isinstance(value, dict) else None
-        return [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+        return (
+            [x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+        )
 
     def obj(value, key):
         found = value.get(key) if isinstance(value, dict) else None
@@ -321,6 +352,7 @@ def _iter_messages(data: dict) -> Iterator[dict]:
 def _extract(message: dict) -> tuple[str | None, str | None]:
     """Pull ``(text, button_id)`` from a message; both None for unsupported types."""
     mtype = message.get("type")
+
     def field(value, key):
         found = value.get(key) if isinstance(value, dict) else None
         return found

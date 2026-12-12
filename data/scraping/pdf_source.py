@@ -103,7 +103,11 @@ def _logical_line(chars: list[dict]) -> str:
     """
     spaces = sorted((ch["x0"] + ch["x1"]) / 2 for ch in chars if ch["c"].isspace())
     glyphs = sorted(
-        (ch for ch in chars if not ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cf"),
+        (
+            ch
+            for ch in chars
+            if not ch["c"].isspace() and unicodedata.category(ch["c"]) != "Cf"
+        ),
         key=lambda ch: -ch["x1"],
     )
     text: list[str] = []
@@ -129,7 +133,7 @@ def _logical_line(chars: list[dict]) -> str:
             if kinds[j] == "L":
                 end = j
             j += 1
-        out.extend(reversed(text[i:end + 1]))
+        out.extend(reversed(text[i : end + 1]))
         i = end + 1
     return " ".join("".join(out).split())
 
@@ -196,15 +200,21 @@ def _reading_order(blocks: list[dict], page_width: float) -> list[dict]:
             columns.append([b["x0"], b["x1"]])
 
     def column_of(b: dict) -> int | None:
-        hits = [i for i, (x0, x1) in enumerate(columns) if b["x0"] < x1 and b["x1"] > x0]
+        hits = [
+            i for i, (x0, x1) in enumerate(columns) if b["x0"] < x1 and b["x1"] > x0
+        ]
         return hits[0] if len(hits) == 1 else None
 
-    spanning = sorted((b for b in blocks if column_of(b) is None), key=lambda b: b["y0"])
+    spanning = sorted(
+        (b for b in blocks if column_of(b) is None), key=lambda b: b["y0"]
+    )
     ordered: list[dict] = []
     top = float("-inf")
     for cut in [*spanning, None]:
         bottom = cut["y0"] if cut else float("inf")
-        band = [b for b in blocks if column_of(b) is not None and top <= b["y0"] < bottom]
+        band = [
+            b for b in blocks if column_of(b) is not None and top <= b["y0"] < bottom
+        ]
         # Right-most column first; top to bottom within it.
         band.sort(key=lambda b: (-columns[column_of(b)][1], b["y0"]))
         ordered.extend(band)
@@ -256,15 +266,28 @@ class PDFScraper(BaseScraper):
                 if not _norm(text):
                     continue  # page numbers, rules, stray punctuation
                 x0, y0, x1, y1 = block["bbox"]
-                found.append({"text": text, "size": size, "page": number,
-                              "x0": x0, "y0": y0, "x1": x1, "y1": y1})
+                found.append(
+                    {
+                        "text": text,
+                        "size": size,
+                        "page": number,
+                        "x0": x0,
+                        "y0": y0,
+                        "x1": x1,
+                        "y1": y1,
+                    }
+                )
             pages.append(found)
 
         repeats = Counter()
         for found in pages:
             repeats.update({_norm(b["text"]) for b in found})
         chrome = (
-            {text for text, count in repeats.items() if count >= _CHROME_SHARE * len(pages)}
+            {
+                text
+                for text, count in repeats.items()
+                if count >= _CHROME_SHARE * len(pages)
+            }
             if len(pages) >= _CHROME_MIN_PAGES
             else set()
         )
@@ -275,7 +298,9 @@ class PDFScraper(BaseScraper):
         return blocks
 
     @staticmethod
-    def _printed_contents(blocks: list[dict]) -> tuple[list[tuple[int, str, int]], set[int]]:
+    def _printed_contents(
+        blocks: list[dict],
+    ) -> tuple[list[tuple[int, str, int]], set[int]]:
         """Entries of a printed table of contents, and the blocks that make it up.
 
         A Word export often has no bookmarks but does have a contents page:
@@ -284,7 +309,11 @@ class PDFScraper(BaseScraper):
         a top-level bookmark.
         """
         start = next(
-            (i for i, b in enumerate(blocks) if _norm(b["text"]) == _norm(_CONTENTS_TITLE)),
+            (
+                i
+                for i, b in enumerate(blocks)
+                if _norm(b["text"]) == _norm(_CONTENTS_TITLE)
+            ),
             None,
         )
         if start is None:
@@ -300,7 +329,9 @@ class PDFScraper(BaseScraper):
         return entries, used
 
     @staticmethod
-    def _match_entries(entries: list[tuple[int, str, int]], blocks: list[dict], skip: set[int]) -> dict[int, int]:
+    def _match_entries(
+        entries: list[tuple[int, str, int]], blocks: list[dict], skip: set[int]
+    ) -> dict[int, int]:
         """Block index -> heading level, for contents entries found in the text.
 
         Each entry is matched to the block on its page sharing most of its
@@ -339,7 +370,9 @@ class PDFScraper(BaseScraper):
         Left out: the contents page itself, and repeats of a heading's text
         elsewhere (a section title running at the top of each of its pages).
         """
-        bookmarks = [entry for entry in doc.get_toc() if not _PAGE_BOOKMARK.match(entry[1])]
+        bookmarks = [
+            entry for entry in doc.get_toc() if not _PAGE_BOOKMARK.match(entry[1])
+        ]
         if bookmarks:
             headings, skip = self._match_entries(bookmarks, blocks, set()), set()
         else:
@@ -354,7 +387,11 @@ class PDFScraper(BaseScraper):
             else:
                 headings = {i: level for i, level in by_size.items() if i not in skip}
         titles = {_norm(blocks[i]["text"]) for i in headings}
-        skip |= {i for i, b in enumerate(blocks) if i not in headings and _norm(b["text"]) in titles}
+        skip |= {
+            i
+            for i, b in enumerate(blocks)
+            if i not in headings and _norm(b["text"]) in titles
+        }
         return headings, skip
 
     @staticmethod
@@ -369,7 +406,8 @@ class PDFScraper(BaseScraper):
         candidates = {
             i: b["size"]
             for i, b in enumerate(blocks)
-            if b["size"] >= _HEADING_SCALE * body and len(b["text"]) <= _HEADING_MAX_CHARS
+            if b["size"] >= _HEADING_SCALE * body
+            and len(b["text"]) <= _HEADING_MAX_CHARS
         }
         sizes = sorted(set(candidates.values()), reverse=True)
         return {i: min(2 + sizes.index(size), 6) for i, size in candidates.items()}
@@ -385,16 +423,32 @@ class PDFScraper(BaseScraper):
 
         stem = unquote(urlsplit(self.target_url).path.rsplit("/", 1)[-1])
         title = self.title or meta_title or stem
-        root = {"title": title, "url": self.target_url, "type": "pdf", "lead": "", "children": []}
+        root = {
+            "title": title,
+            "url": self.target_url,
+            "type": "pdf",
+            "lead": "",
+            "children": [],
+        }
         if self.track:
             root["track"] = self.track
 
         def citation(page: int) -> list[dict]:
-            return [{"text": f"{title}, עמ' {page}", "url": f"{self.target_url}#page={page}"}]
+            return [
+                {
+                    "text": f"{title}, עמ' {page}",
+                    "url": f"{self.target_url}#page={page}",
+                }
+            ]
 
         root["source"] = [{"text": title, "url": self.target_url}]
-        body = {"heading": "", "level": 2, "text": "", "children": [],
-                "source": citation(blocks[0]["page"] if blocks else 1)}
+        body = {
+            "heading": "",
+            "level": 2,
+            "text": "",
+            "children": [],
+            "source": citation(blocks[0]["page"] if blocks else 1),
+        }
         root["children"].append(body)
         # Open sections, deepest last; the body node sits below every heading
         # level so text before the first heading lands in it.
@@ -405,8 +459,13 @@ class PDFScraper(BaseScraper):
                 continue
             if i in headings:
                 level = headings[i]
-                node = {"heading": block["text"], "level": level, "text": "",
-                        "children": [], "source": citation(block["page"])}
+                node = {
+                    "heading": block["text"],
+                    "level": level,
+                    "text": "",
+                    "children": [],
+                    "source": citation(block["page"]),
+                }
                 while stack[-1][0] >= level:
                     stack.pop()
                 (stack[-1][1] if len(stack) > 1 else root)["children"].append(node)
@@ -418,11 +477,16 @@ class PDFScraper(BaseScraper):
                 previous is not None
                 and previous["page"] == block["page"]
                 and 0 <= block["y0"] - previous["y1"] < _PARAGRAPH_GAP * block["size"]
-                and block["x0"] < previous["x1"] and block["x1"] > previous["x0"]
+                and block["x0"] < previous["x1"]
+                and block["x1"] > previous["x0"]
                 and not block["text"].startswith(_BULLETS)
             )
             sep = " " if same_paragraph else "\n"
-            target["text"] = f'{target["text"]}{sep}{block["text"]}' if target["text"] else block["text"]
+            target["text"] = (
+                f"{target['text']}{sep}{block['text']}"
+                if target["text"]
+                else block["text"]
+            )
             previous = block
 
         for child in root["children"]:
@@ -439,10 +503,14 @@ _BLOB = "https://www.gov.il/BlobFolder"
 
 # gov.il-hosted PDFs from the sources sheet: (url, title as cited).
 _PDFS = (
-    (f"{_BLOB}/generalpage/prkfiles2/he/logo1.pdf",
-     "פרקליטות המדינה, דפי מידע לנפגעי עבירה"),
-    (f"{_BLOB}/dynamiccollectorresultitem/molsa-yated-mental-therapy/he/Yated_Documents_yated-mental-therapy.pdf",
-     "תוכנית יתד, מעני טיפול נפשי לצעירים וצעירות"),
+    (
+        f"{_BLOB}/generalpage/prkfiles2/he/logo1.pdf",
+        "פרקליטות המדינה, דפי מידע לנפגעי עבירה",
+    ),
+    (
+        f"{_BLOB}/dynamiccollectorresultitem/molsa-yated-mental-therapy/he/Yated_Documents_yated-mental-therapy.pdf",
+        "תוכנית יתד, מעני טיפול נפשי לצעירים וצעירות",
+    ),
 )
 
 if __name__ == "__main__":

@@ -22,6 +22,8 @@ from pathlib import Path
 import fitz  # PyMuPDF — better Hebrew/RTL extraction than pypdf
 from docx import Document as DocxDocument
 
+from chatbot.rag.documents.freshness import MANIFEST, apply_manifest
+
 # Joins a node's ancestor headings into the breadcrumb prefixed to each chunk.
 _CRUMB = " › "
 # Sentence boundary for over-long text. A colon counts: Hebrew rights prose
@@ -184,8 +186,18 @@ def _root_meta(data: dict) -> dict:
     it came from does. The enricher may still override it per segment.
     """
     meta = {}
-    for key in ("type", "area", "locality", "track"):
-        value = (data.get(key) or "").strip()
+    for key in (
+        "type",
+        "area",
+        "locality",
+        "track",
+        "reviewed_at",
+        "retrieved_at",
+        "source_updated",
+        "valid_until",
+    ):
+        value = data.get(key)
+        value = value.strip() if isinstance(value, str) else ""
         if value:
             meta[key] = value
     return meta
@@ -211,7 +223,9 @@ def _node_meta(node: dict, parent_meta: dict) -> dict:
         meta["track"] = track
     node_meta = node.get("meta")
     if isinstance(node_meta, dict):
-        meta.update({key: value for key, value in node_meta.items() if value is not None})
+        meta.update(
+            {key: value for key, value in node_meta.items() if value is not None}
+        )
     return meta
 
 
@@ -363,7 +377,11 @@ def _flatten_json_tree(
     # cites whatever the root cites (the page), as do packs of top-level nodes.
     root_source = data.get("source")
     emit(
-        data.get("lead", ""), [title], root_meta, id=f"{source}#lead", parent_id=None,
+        data.get("lead", ""),
+        [title],
+        root_meta,
+        id=f"{source}#lead",
+        parent_id=None,
         citations=root_source,
     )
 
@@ -392,7 +410,11 @@ def _flatten_json_tree(
             nonlocal pack_id
             if pack:
                 emit(
-                    "\n".join(pack), crumbs, pack_meta, pack_id, parent_id,
+                    "\n".join(pack),
+                    crumbs,
+                    pack_meta,
+                    pack_id,
+                    parent_id,
                     _covering_citations(parent_source, pack_citations),
                 )
                 pack.clear()
@@ -431,7 +453,11 @@ def _flatten_json_tree(
                 # A small *subtree* (a whole sub-section that fits): roll it up
                 # into one Document instead of one-per-descendant-clause.
                 emit(
-                    merged, child_crumbs, node_meta, node_id(path), parent_id,
+                    merged,
+                    child_crumbs,
+                    node_meta,
+                    node_id(path),
+                    parent_id,
                     _covering_citations(node.get("source"), subtree_citations(node)),
                 )
                 continue  # subtree consumed — don't also recurse into it
@@ -440,10 +466,20 @@ def _flatten_json_tree(
             # meaningless lines); a missing flag (un-enriched) keeps the node.
             if node.get("useful", True):
                 emit(
-                    node.get("text", ""), child_crumbs, node_meta, node_id(path),
-                    parent_id, node.get("source"),
+                    node.get("text", ""),
+                    child_crumbs,
+                    node_meta,
+                    node_id(path),
+                    parent_id,
+                    node.get("source"),
                 )
-            walk(node.get("children", []), child_crumbs, node_meta, path, node.get("source"))
+            walk(
+                node.get("children", []),
+                child_crumbs,
+                node_meta,
+                path,
+                node.get("source"),
+            )
         flush()  # emit any leaves buffered at the end of the sibling list
 
     walk(data.get("children", []), [title], root_meta, (), root_source)
@@ -478,6 +514,9 @@ def load_documents(
             *static_dir.glob("*.txt"),
         ]
     )
+    paths = [
+        p for p in paths if p.name != MANIFEST
+    ]  # the dates of the corpus, not corpus
     for path in paths:
         suffix = path.suffix.lower()
         if suffix == ".json":
@@ -507,4 +546,5 @@ def load_documents(
                 Document(text=text, source=path.name, id=f"{path.name}#{i}")
                 for i, text in enumerate(_chunk(raw, max_chars))
             )
+    apply_manifest(documents, static_dir)
     return documents

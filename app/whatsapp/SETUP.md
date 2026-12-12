@@ -181,8 +181,12 @@ EILAF_CORPUS_S3_URI=s3://eilaf-dev-chatbot-logs/model/data/
 ```
 
 It is a **no-op when the copy on disk already matches**: files are compared by
-content (size, then the S3 ETag), not by timestamp. It only downloads — a local
-file the bucket lacks is kept. A failed pull is logged and the server starts on
+content (size, then the S3 ETag), not by timestamp. It only downloads by default — a local
+file the bucket lacks is kept. Set `EILAF_CORPUS_MIRROR=1` to make the copy match
+the bucket exactly (a document removed from S3 is deleted here at boot; the
+`.embeddings/` cache is never touched, and a mirror that would delete more than
+half the files refuses unless run with `--force`). The corpus is loaded once at
+boot, so after an update restart the chatbot container. A failed pull is logged and the server starts on
 the corpus as mounted. The region falls back to `EILAF_REPORT_REGION`
 (`EILAF_CORPUS_REGION` overrides it); the instance role needs `s3:GetObject` on
 `model/*` and `s3:ListBucket` on the bucket.
@@ -444,6 +448,33 @@ botocore would silently fall back to `us-east-1`, which for conversations with
 victims of violence means generating answers outside the EU while the config
 says otherwise. Unset, the engine raises on first use and the others keep working.
 
+**Containers need the metadata hop limit raised.** The app runs in Docker, so its
+requests to the instance metadata service (where the role's credentials come from)
+cross one extra network hop, and IMDSv2's default limit of 1 drops them: the symptom
+is "Unable to locate credentials" although the role is attached. Once, per instance:
+
+```bash
+aws ec2 modify-instance-metadata-options --instance-id <ID> \
+  --http-put-response-hop-limit 2 --http-tokens required --region <region>
+```
+
+**Check it from the box**, before and after any change to the role or the region:
+
+```bash
+docker compose exec chatbot python -m chatbot.rag.generator.bedrock
+# region: eu-north-1 / model: eu.anthropic.claude-sonnet-5 / OK: Bedrock answered a 1-token request
+```
+
+On failure it says which of the usual causes it looks like (IAM or model access,
+wrong model id for the region, throttling, no credentials). The server runs the
+same one-token call at boot when `EILAF_GENERATOR=bedrock`: under `EILAF_ENV=prod`
+a permission or model-id failure stops the start (a throttle only warns), so a
+missing grant shows up in seconds rather than on the first user's message. The
+derived id (`eu.anthropic.claude-sonnet-5`) is a default, not a promise: pin the
+real one from `list-inference-profiles` in `EILAF_BEDROCK_MODEL`. Token counts,
+the daily cap and cost estimates (`EILAF_PRICE_*_PER_MTOK`, use Bedrock's prices)
+work the same as with the direct API. Calls time out after 60 s.
+
 **Enrichment uses the same grant.** `python -m data.enrich --provider bedrock`
 annotates the corpus with the same region, model id and IAM permissions as the
 answer engine. Pin a cheaper model for it by prefixing that one run with
@@ -618,3 +649,14 @@ cloudflared tunnel --url http://localhost:8000   # separate terminal
   Fix the secret rather than clearing `EILAF_ENV`.
 - **Sender not a test recipient** — in test mode add the number under
   *API Setup → recipient phone number* first.
+
+## Operations added for the test period
+
+Retention (`EILAF_RETENTION_DAYS`, S3 lifecycle via `scripts/s3_retention.sh`), the spend cap and failure alert, `POST /admin/reload-corpus` (`EILAF_ADMIN_TOKEN`), `scripts/weekly_report.py` and `scripts/backup_feedback.py` are described in `app/channels/README.md` under *Operations*. Cloudflare Access must keep covering `/admin/*`, `/chat/*` and `/chat/review`; only `/webhook` and `/twilio/webhook` bypass it.
+
+## Corpus currency, clarification and red team (new)
+
+- `EILAF_STALE_DAYS`, `EILAF_DROP_EXPIRED`, `EILAF_FRESHNESS_CHECK_DAYS`, `EILAF_CLARIFY` are in `.env.example`.
+- Create `freshness.json` next to the corpus (format in `app/channels/README.md`), then
+  `python scripts/corpus_freshness.py` to see what is undated, and `--stamp` after each review.
+- After the first deploy run `python scripts/red_team.py -o red_team.md` against the real model and read every REVIEW.

@@ -19,6 +19,24 @@ def cite(node: dict, text: str, url: str) -> None:
         cite(child, text, url)
 
 
+def _stamp_retrieved(content: str, filename: str) -> str:
+    """Add ``retrieved_at`` (today) to a section-tree's root: when this content was
+    known current. The corpus freshness check and the "last updated" note read it."""
+    if not filename.endswith(".json"):
+        return content
+    try:
+        import datetime
+        import json
+
+        root = json.loads(content)
+        if isinstance(root, dict):
+            root["retrieved_at"] = datetime.date.today().isoformat()
+            return json.dumps(root, ensure_ascii=False, indent=2)
+    except ValueError:
+        pass
+    return content
+
+
 def clean_text(text: str) -> str:
     """``text`` with ``&nbsp;`` and zero-width marks normalised away.
 
@@ -67,17 +85,22 @@ def fill_sections(container, node: dict, depth: int = 1) -> None:
             continue
         if el.find_parent(headings) or el.find((*headings, *blocks, "table")):
             continue  # part of a heading, or a wrapper whose contents are read
-        if any(parent.name in blocks and not parent.find((*headings, *blocks, "table"))
-               for parent in el.parents):
+        if any(
+            parent.name in blocks and not parent.find((*headings, *blocks, "table"))
+            for parent in el.parents
+        ):
             continue  # inside a block that was read whole
         if el.name == "tr":
-            cells = [clean_text(c.get_text(" ", strip=True)) for c in el.find_all(("th", "td"))]
+            cells = [
+                clean_text(c.get_text(" ", strip=True))
+                for c in el.find_all(("th", "td"))
+            ]
             text = " | ".join(c for c in cells if c)
         else:
             text = clean_text(el.get_text(" ", strip=True))
         if text:
             target = stack[-1][1]
-            target["text"] = f'{target["text"]}\n{text}'.strip()
+            target["text"] = f"{target['text']}\n{text}".strip()
 
 
 def fold_barren_headings(node: dict) -> None:
@@ -95,7 +118,7 @@ def fold_barren_headings(node: dict) -> None:
         if child["text"] or child["children"]:
             kept.append(child)
         elif child["heading"]:
-            node["text"] = f'{node["text"]}\n{child["heading"]}'.strip()
+            node["text"] = f"{node['text']}\n{child['heading']}".strip()
     node["children"] = kept
 
 
@@ -103,7 +126,7 @@ class BaseScraper:
     def __init__(self, target_url: str, static_dir: os.PathLike = RAW_STATIC_DIR):
         self.target_url = target_url
         self.static_dir = Path(static_dir)
-        self._extension = 'txt'
+        self._extension = "txt"
 
     def scrape(self) -> str:
         """Scrape the target URL and return the scraped content."""
@@ -112,10 +135,11 @@ class BaseScraper:
     def format(self, content: str) -> str:
         """Format the scraped content for storage."""
         raise NotImplementedError
-    
+
     def save(self, content: str, filename: str) -> None:
         """Save the formatted content to a file in the static directory."""
         self.static_dir.mkdir(parents=True, exist_ok=True)
+        content = _stamp_retrieved(content, filename)
         file_path = self.static_dir / filename
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(content)
@@ -132,15 +156,16 @@ class BaseHTMLScraper(BaseScraper):
     def scrape(self) -> str:
         """Scrape the target URL using HTTP GET and return the response text."""
         import requests
+
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         }
 
-
         response = requests.get(self.target_url, headers=headers)
         response.raise_for_status()
         return response.text
-    
+
+
 if __name__ == "__main__":
     # Example usage: scrape a URL and save the content to the static directory.
     scraper = BaseHTMLScraper("https://www.nevo.co.il/law_html/law00/71835.htm")

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סקירת מקרי בדיקה</title>
+<style>
+  :root { --bg:#f6f7f6; --panel:#fff; --ink:#1b2421; --muted:#55615c; --line:#d9dfdc; --accent:#0b6b57; --focus:#0b6b57; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111614; --panel:#1a211e; --ink:#e8eeeb; --muted:#a3b0aa; --line:#2c3732; --accent:#5fcfb5; --focus:#5fcfb5; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header, main { max-width: 1100px; margin: 0 auto; padding: 12px 14px; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  a { color: var(--accent); }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  label { display:flex; flex-direction:column; font-size:.8rem; color:var(--muted); gap:2px; }
+  select, input { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 8px; min-height:36px; }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+  .count { color:var(--muted); font-size:.85rem; margin-bottom:6px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .card .top { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:.8rem; color:var(--muted); }
+  .badge { font-weight:600; color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:0 8px; }
+  .badge.bad { border-color:#b3261e; color:#b3261e; }
+  @media (prefers-color-scheme: dark) { .badge.bad { border-color:#ff8a80; color:#ff8a80; } }
+  .q { font-weight:600; margin:6px 0 2px; }
+  details { margin-top:4px; } summary { cursor:pointer; color:var(--accent); }
+  pre { white-space:pre-wrap; font:inherit; font-size:.88rem; margin:6px 0 0; color:var(--muted); }
+  .note { margin-top:4px; }
+  .tri { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); }
+  .tri input { width: 11rem; }
+  .tri button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--accent); background:transparent; color:var(--accent); min-height:36px; cursor:pointer; }
+  del { color:#b3261e; } .ok { color:var(--accent); }
+  .grid { display:grid; grid-template-columns: 1fr; gap:8px; }
+  @media (min-width: 800px) { .grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>סקירת מקרי בדיקה</h1>
+  <a href="../staff">חזרה לצ׳אט</a> · <a href="cases.csv" download>ייצוא ל-Excel</a>
+  <div class="filters" role="group" aria-label="סינון">
+    <label>פסק דין<select id="fVerdict"><option value="">הכול</option><option value="bad">רק בעייתיים</option><option value="ok">תקין</option><option value="wrong">שגוי</option><option value="missing">חסר</option><option value="overconfident">בטוח מדי</option><option value="other">אחר</option></select></label>
+    <label>בודק<select id="fWho"><option value="">הכול</option></select></label>
+    <label>גרסה<select id="fBuild"><option value="">הכול</option></select></label>
+    <label>סטטוס<select id="fStatus"><option value="">הכול</option><option value="open">פתוחים</option><option value="new">חדש</option><option value="in_progress">בטיפול</option><option value="awaiting_retest">ממתין לבדיקה חוזרת</option><option value="closed">נסגר</option></select></label>
+    <label>חיפוש<input id="fText" type="search" placeholder="שאלה או הערה"></label>
+  </div>
+  <div class="count" id="count" role="status" aria-live="polite"></div>
+</header>
+<main id="list"></main>
+<script>
+(function () {
+  const VERDICT = { ok: 'תקין', wrong: 'שגוי', missing: 'חסר', overconfident: 'בטוח מדי', other: 'אחר' };
+  const DIM = { accurate: 'מדויקת', complete: 'שלמה', clear: 'ברורה', tone: 'טון' };
+  const STATUS = { new: 'חדש', in_progress: 'בטיפול', awaiting_retest: 'ממתין לבדיקה חוזרת', closed: 'נסגר' };
+  const SEV = { '': '—', low: 'נמוכה', medium: 'בינונית', high: 'גבוהה' };
+  const RETEST = { '': '—', passed: 'עבר', failed: 'נכשל', unsure: 'לא ניתן להכריע' };
+  const CHECK = { answers: 'עונה לשאלה', supported: 'הטענות נתמכות במקורות', condition_missing: 'חסר תנאי שמשנה זכאות', next_step_clear: 'הצעד הבא ברור' };
+  const YNU = { yes: 'כן', no: 'לא', unsure: 'לא ניתן להכריע' };
+  const REASON = { absent: 'המספר אינו במקורות', unit: 'המספר קיים במקור עם יחידה אחרת', topic: 'הסכום קיים במקור אך עבור עניין אחר', condition: 'משפט עם תנאי או מועד שלא נתמך: כל התשובה נעצרה' };
+  const CN = { figure: 'מספר', unit: 'יחידה', condition: 'תנאי', topic: 'נושא הסכום' };
+  const cn = l => (l || []).map(x => CN[x] || x).join(', ');
+  let all = [];
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function fillOptions(sel, values) {
+    [...new Set(values.filter(Boolean))].sort().forEach(v => { const o = el('option', null, v); o.value = v; sel.append(o); });
+  }
+  function render() {
+    const st = $('fStatus').value, v = $('fVerdict').value, who = $('fWho').value, b = $('fBuild').value, t = $('fText').value.trim().toLowerCase();
+    const rows = all.filter(c =>
+      (!st || (st === 'open' ? c.status !== 'closed' : c.status === st)) && (!v || (v === 'bad' ? c.verdict !== 'ok' : c.verdict === v)) && (!who || c.who === who) && (!b || c.build === b) &&
+      (!t || ((c.question || '') + ' ' + (c.note || '')).toLowerCase().includes(t)));
+    $('count').textContent = rows.length + ' מתוך ' + all.length + ' מקרים';
+    const list = $('list'); list.replaceChildren();
+    rows.forEach(c => {
+      const card = el('article', 'card'), top = el('div', 'top');
+      top.append(el('span', 'badge' + (c.verdict !== 'ok' ? ' bad' : ''), VERDICT[c.verdict] || c.verdict));
+      top.append(el('span', null, (c.at || '').replace('T', ' ').slice(0, 16)));
+      if (c.who) top.append(el('span', null, c.who));
+      if (c.build) top.append(el('span', null, 'גרסה ' + c.build));
+      if (c.lang) top.append(el('span', null, c.lang));
+      Object.entries(c.ratings || {}).forEach(([k, n]) => top.append(el('span', null, (DIM[k] || k) + ' ' + n + '/5')));
+      const q = el('div', 'q', c.question || ''); q.dir = 'auto';
+      card.append(top, q);
+      if (c.note) { const n = el('div', 'note', c.note); n.dir = 'auto'; card.append(n); }
+      top.append(el('span', 'badge', STATUS[c.status] || c.status));
+      if (c.severity) top.append(el('span', 'badge', 'חומרה ' + SEV[c.severity]));
+      if (c.owner) top.append(el('span', null, 'אחראי: ' + c.owner));
+      const d = el('details'); d.append(el('summary', null, 'מסך המקרה: תשובה, בקרה, מקורות והכרעה'));
+      const grid = el('div', 'grid');
+      const colA = el('div'), colB = el('div');
+      colA.append(el('strong', null, 'מה שהמשתמש ראה'));
+      const a = el('pre', null, c.answer || ''); a.dir = 'auto'; colA.append(a);
+      const g = c.grounding;
+      if (g) {
+        colA.append(el('strong', null, 'בקרת המספרים'));
+        colA.append(el('pre', null, 'מצב: ' + (g.mode === 'observe' ? 'תצפית' : 'אכיפה') + ' · בדיקות שפעלו: ' + cn(g.checks_run) + ((g.checks_skipped || []).length ? ' · דולגו: ' + cn(g.checks_skipped) + ' (תשובה ב-' + g.answer_language + ', מקורות ב-' + g.source_language + ')' : '')));
+        (g.removed || []).forEach(r => { const p = el('pre'); p.dir = 'auto'; const dl = el('del', null, r.sentence); p.append(r.figure + ' — ' + (REASON[r.reason] || r.reason) + ': ', dl); colA.append(p); });
+        if (g.before && g.before !== c.answer) { const dd = el('details'); dd.append(el('summary', null, 'התשובה לפני הסינון')); const pp = el('pre', null, g.before); pp.dir = 'auto'; dd.append(pp); colA.append(dd); }
+      }
+      colB.append(el('strong', null, 'הכרעת הבודק'));
+      const cl = Object.entries(c.checklist || {}).map(([k, v]) => (CHECK[k] || k) + ': ' + (YNU[v] || v)).join('\n');
+      if (cl) colB.append(el('pre', null, cl));
+      if (c.expected) { const e = el('pre', null, 'התשובה הצפויה: ' + c.expected); e.dir = 'auto'; colB.append(e); }
+      if ((c.sources || []).length) colB.append(el('pre', null, 'מקורות: ' + c.sources.join(' · ')));
+      if (c.fix) { const f = el('pre', null, 'תיקון שבוצע: ' + c.fix); f.dir = 'auto'; colB.append(f); }
+      if (c.retest) colB.append(el('pre', null, 'בדיקה חוזרת: ' + (RETEST[c.retest] || c.retest)));
+      grid.append(colA, colB); d.append(grid);
+      // Handling the finding: who, how serious, where it stands, what was changed, did it pass again.
+      const tri = el('div', 'tri'), f = {};
+      const sel = (key, label, opts, cur) => { const l = el('label', null, label), x = el('select'); Object.entries(opts).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; x.append(o); }); x.value = cur || Object.keys(opts)[0]; f[key] = x; l.append(x); tri.append(l); };
+      sel('status', 'סטטוס', STATUS, c.status); sel('severity', 'חומרה', SEV, c.severity || ''); sel('retest', 'בדיקה חוזרת', RETEST, c.retest || '');
+      const ol = el('label', null, 'אחראי'), oi = el('input'); oi.value = c.owner || ''; oi.maxLength = 80; ol.append(oi);
+      const fl = el('label', null, 'מה תוקן'), fi = el('input'); fi.value = c.fix || ''; fi.maxLength = 1000; fi.dir = 'auto'; fl.append(fi);
+      const sv = el('button', null, 'שמירה'), msg = el('span', 'count');
+      sv.type = 'button';
+      sv.addEventListener('click', async () => {
+        const body = { id: c.id, status: f.status.value, owner: oi.value, fix: fi.value };
+        if (f.severity.value) body.severity = f.severity.value;
+        if (f.retest.value) body.retest = f.retest.value;
+        try {
+          const r = await fetch('case/triage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          msg.textContent = r.ok ? 'נשמר' : 'השמירה נכשלה';
+          if (r.ok) Object.assign(c, body);
+        } catch { msg.textContent = 'השמירה נכשלה'; }
+      });
+      tri.append(ol, fl, sv, msg);
+      if (c.id) d.append(tri); else d.append(el('div', 'count', 'מקרה ישן בלי מזהה: אי אפשר לעקוב אחרי טיפול.'));
+      card.append(d); list.append(card);
+    });
+  }
+  fetch('cases?limit=1000').then(r => r.json()).then(data => {
+    all = data;
+    fillOptions($('fWho'), all.map(c => c.who)); fillOptions($('fBuild'), all.map(c => c.build));
+    render();
+  }).catch(() => { $('count').textContent = 'לא ניתן לטעון את המקרים'; });
+  ['fVerdict', 'fWho', 'fBuild', 'fStatus'].forEach(id => $(id).addEventListener('change', render));
+  $('fText').addEventListener('input', render);
+})();
+</script>
+</body>
+</html>

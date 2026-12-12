@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בקשות לעזרה מאדם</title>
+<style>
+  :root { --bg:#f6f7f6; --panel:#fff; --ink:#1b2421; --muted:#55615c; --line:#d9dfdc; --accent:#0b6b57; --focus:#0b6b57; --warn:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111614; --panel:#1a211e; --ink:#e8eeeb; --muted:#a3b0aa; --line:#2c3732; --accent:#5fcfb5; --focus:#5fcfb5; --warn:#ff8a80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header, main { max-width: 1100px; margin: 0 auto; padding: 12px 16px; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  a { color: var(--accent); }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:10px 0; }
+  label { display:flex; flex-direction:column; font-size:.8rem; color:var(--muted); gap:2px; }
+  select, input { font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 8px; min-height:36px; }
+  :focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+  .count { color:var(--muted); font-size:.85rem; margin-bottom:6px; }
+  .banner { border:1px solid var(--warn); color:var(--warn); border-radius:8px; padding:8px 10px; margin:8px 0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .card.new { border-inline-start:4px solid var(--warn); }
+  .top { display:flex; flex-wrap:wrap; gap:6px 12px; font-size:.8rem; color:var(--muted); }
+  .badge { font-weight:600; color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:0 8px; }
+  .badge.new { border-color:var(--warn); color:var(--warn); }
+  .contact { font-weight:700; font-size:1.05rem; margin:6px 0 2px; overflow-wrap:anywhere; }
+  .need { margin:2px 0; }
+  .q { color:var(--muted); font-size:.9rem; }
+  details { margin-top:4px; } summary { cursor:pointer; color:var(--accent); }
+  .turn { margin:4px 0; padding:4px 8px; border-radius:8px; white-space:pre-wrap; font-size:.9rem; }
+  .turn.user { background:color-mix(in srgb, var(--accent) 10%, transparent); }
+  .turn .who { font-size:.75rem; color:var(--muted); display:block; }
+  .tri { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); }
+  .tri input { width: 11rem; } .tri input.wide { width: 20rem; max-width:100%; }
+  .tri button { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--accent); background:transparent; color:var(--accent); min-height:36px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>בקשות לעזרה מאדם</h1>
+  <a href="../staff">חזרה לצ׳אט</a> · <a href="review">סקירת מקרי בדיקה</a>
+  <div id="off" class="banner" hidden>הכפתור "שיחזרו אליי" כבוי (EILAF_HANDOFF). בקשות חדשות לא יתקבלו עד שיופעל.</div>
+  <div class="filters" role="group" aria-label="סינון">
+    <label>סטטוס<select id="fStatus"><option value="open">פתוחות</option><option value="">הכול</option><option value="new">חדשה</option><option value="contacted">נוצר קשר</option><option value="closed">נסגרה</option></select></label>
+    <label>ערוץ<select id="fChannel"><option value="">הכול</option></select></label>
+    <label>חיפוש<input id="fText" type="search" placeholder="פרטי קשר, בקשה או הערה"></label>
+  </div>
+  <div class="count" id="count" role="status" aria-live="polite"></div>
+</header>
+<main id="list"></main>
+<script>
+(function () {
+  const STATUS = { new: 'חדשה', contacted: 'נוצר קשר', closed: 'נסגרה' };
+  const LANG = { he: 'עברית', ar: 'ערבית', en: 'אנגלית' };
+  let all = [];
+  // Stored in UTC; shown in Israel time, which is when the team will call back.
+  const when = at => { if (!at) return ''; const d = new Date(at); return isNaN(d) ? at : d.toLocaleString('he-IL', { timeZone: 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' }); };
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // A tel: / mailto: link for what the person typed, when it is plainly one of them.
+  function contactNode(text) {
+    const box = el('div', 'contact'); box.dir = 'auto';
+    const email = (text.match(/[^@\s]+@[^@\s]+\.[A-Za-z]{2,}/) || [])[0];
+    const phone = (text.match(/\+?[\d][\d\s-]{5,}\d/) || [])[0];
+    if (email) { const a = el('a', null, text); a.href = 'mailto:' + email; box.append(a); }
+    else if (phone) { const a = el('a', null, text); a.href = 'tel:' + phone.replace(/[\s-]/g, ''); box.append(a); }
+    else box.textContent = text;
+    return box;
+  }
+  function render() {
+    const st = $('fStatus').value, ch = $('fChannel').value, t = $('fText').value.trim().toLowerCase();
+    const rows = all.filter(r =>
+      (!st || (st === 'open' ? r.status !== 'closed' : r.status === st)) && (!ch || r.channel === ch) &&
+      (!t || [r.contact, r.need, r.question, r.note, r.owner].join(' ').toLowerCase().includes(t)));
+    const open = all.filter(r => r.status !== 'closed').length;
+    $('count').textContent = rows.length + ' מוצגות · ' + open + ' פתוחות · ' + all.length + ' בסך הכול';
+    const list = $('list'); list.replaceChildren();
+    rows.forEach(r => {
+      const card = el('article', 'card' + (r.status === 'new' ? ' new' : '')), top = el('div', 'top');
+      top.append(el('span', 'badge' + (r.status === 'new' ? ' new' : ''), STATUS[r.status] || r.status));
+      top.append(el('span', null, when(r.at)));
+      top.append(el('span', null, r.channel || ''));
+      top.append(el('span', null, LANG[r.language] || r.language || ''));
+      if (r.env && r.env !== 'prod') top.append(el('span', 'badge', 'סביבת ' + r.env));
+      if (r.owner) top.append(el('span', null, 'אחראי: ' + r.owner));
+      if (r.updated_at) top.append(el('span', null, 'עודכן ' + when(r.updated_at) + (r.updated_by ? ' · ' + r.updated_by : '')));
+      card.append(top, contactNode(r.contact || ''));
+      const need = el('div', 'need', r.need ? 'במה צריך עזרה: ' + r.need : 'לא נכתב במה צריך עזרה'); need.dir = 'auto'; card.append(need);
+      if (r.question) { const q = el('div', 'q', 'השאלה האחרונה: ' + r.question); q.dir = 'auto'; card.append(q); }
+      if (r.note) { const n = el('div', 'q', 'הערת צוות: ' + r.note); n.dir = 'auto'; card.append(n); }
+      const d = el('details'); d.append(el('summary', null, 'השיחה עד הבקשה (' + (r.turns || []).length + ' הודעות)'));
+      const BTN = { help: 'עזרה מאדם', refine: 'הוספת פרטים', skip: 'דילוג' };
+      (r.turns || []).forEach(tu => {
+        if (!tu.text && !tu.button_id) return;  // the page's opening call, not something the person said
+        const div = el('div', 'turn ' + tu.role); div.dir = 'auto';
+        div.append(el('span', 'who', (tu.role === 'user' ? 'הפונה' : 'הבוט') + ' · ' + when(tu.at)));
+        div.append(document.createTextNode(tu.text || '[לחיצה: ' + (BTN[tu.button_id] || tu.button_id) + ']'));
+        d.append(div);
+      });
+      card.append(d);
+      const tri = el('div', 'tri');
+      const sl = el('label', null, 'סטטוס'), ss = el('select');
+      Object.entries(STATUS).forEach(([v, txt]) => { const o = el('option', null, txt); o.value = v; ss.append(o); });
+      ss.value = r.status || 'new'; sl.append(ss);
+      const ol = el('label', null, 'אחראי'), oi = el('input'); oi.value = r.owner || ''; oi.maxLength = 80; ol.append(oi);
+      const nl = el('label', null, 'הערה (מה נעשה)'), ni = el('input', 'wide'); ni.value = r.note || ''; ni.maxLength = 1000; ni.dir = 'auto'; nl.append(ni);
+      const sv = el('button', null, 'שמירה'), msg = el('span', 'count'); sv.type = 'button';
+      sv.addEventListener('click', async () => {
+        const body = { id: r.id, status: ss.value, owner: oi.value, note: ni.value };
+        try {
+          const res = await fetch('help/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          msg.textContent = res.ok ? 'נשמר' : 'השמירה נכשלה';
+          if (res.ok) { Object.assign(r, body); render(); }
+        } catch { msg.textContent = 'השמירה נכשלה'; }
+      });
+      tri.append(sl, ol, nl, sv, msg); card.append(tri);
+      list.append(card);
+    });
+  }
+  fetch('help/list?limit=1000').then(r => r.json()).then(data => {
+    all = data.requests || [];
+    $('off').hidden = !!data.enabled;
+    [...new Set(all.map(r => r.channel).filter(Boolean))].sort().forEach(v => { const o = el('option', null, v); o.value = v; $('fChannel').append(o); });
+    render();
+  }).catch(() => { $('count').textContent = 'לא ניתן לטעון את הבקשות'; });
+  ['fStatus', 'fChannel'].forEach(id => $(id).addEventListener('change', render));
+  $('fText').addEventListener('input', render);
+})();
+</script>
+</body>
+</html>

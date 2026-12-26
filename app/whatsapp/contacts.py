@@ -8,10 +8,14 @@ The flow, per answer:
 2. The model refers to a contact by its token.
 3. :func:`finish` swaps each token for the dataset's rendering: the full card
    (name, note, one line per channel) in the contacts section, the name and main
-   number in running text. A token the model made up is dropped. Then any raw
-   number the model wrote anyway that the dataset knows is rewritten to the
-   dataset's format, and any known wrong name (a reviewer-listed alias) to the
-   standard one.
+   number in running text. A token the model made up is dropped, and so is any
+   other line in the contacts section. A raw number the model wrote anyway that
+   the dataset knows is rewritten to the dataset's format, and any known wrong
+   name (a reviewer-listed alias) to the standard one.
+4. Any sentence still giving a contact detail the dataset doesn't know (a phone
+   number, star code, hotline code or email) is removed. This holds with no
+   dataset at all: then no contact detail reaches the user, rather than ones the
+   model picked out of the passages unchecked.
 
 So the format is the same in every answer, and a reviewer's edit to
 ``contacts.json`` is what the next user sees.
@@ -107,8 +111,8 @@ def _expand_contacts_section(body: str, o: Offer, lab: Labels) -> str:
                 out.append("")
             out.append(_card(entity, purpose, o.language, lab))
             out.append("")
-        else:
-            out.append(_inline(line, o))
+        # Any other line is the model's own idea of whom to contact: dropped. This
+        # section holds only contacts the dataset vouches for.
     text = "\n".join(out)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -123,21 +127,23 @@ def _inline(text: str, o: Offer) -> str:
 
 
 def expand(answer: str, o: Offer | None) -> str:
+    """Tokens filled in. The contacts section keeps only the cards code wrote, and
+    goes when none are left, as it does when nothing was offered."""
     if not answer:
         return answer
-    if o is None:
-        return _TOKEN.sub("", answer)
-    lab = labels(o.language)
     parts = _TAG.split(answer)
     if len(parts) < 3:
-        return _inline(answer, o)
-    out = [_inline(parts[0], o)]
+        return _inline(answer, o) if o else _TOKEN.sub("", answer)
+    out = [_inline(parts[0], o) if o else _TOKEN.sub("", parts[0])]
     for tag, body in zip(parts[1::2], parts[2::2]):
-        out.append(f"[[{tag.upper()}]]")
-        if tag.upper() == "CONTACTS":
-            out.append("\n" + _expand_contacts_section(body.strip("\n"), o, lab) + "\n")
-        else:
-            out.append(_inline(body, o))
+        tag = tag.upper()
+        if tag == "CONTACTS":
+            cards = _expand_contacts_section(body.strip("\n"), o, labels(o.language)) if o else ""
+            if cards:
+                out.append(f"[[{tag}]]\n{cards}\n")
+            continue
+        out.append(f"[[{tag}]]")
+        out.append(_inline(body, o) if o else _TOKEN.sub("", body))
     return "".join(out)
 
 
@@ -167,7 +173,63 @@ def canonicalise_aliases(answer: str, o: Offer | None) -> str:
     return answer
 
 
-def finish(answer: str, o: Offer | None, store: ContactStore | None) -> str:
+_SHORT = re.compile(r"(?<![\d\-/.,:*])1\d{2,3}(?![\d\-/%]|[.,:]\d)")
+_SENTENCE = re.compile(r"(?<=[.!?؟])\s+")
+
+
+def _unlisted(sentence: str, store: ContactStore | None) -> list[str]:
+    """Contact details in ``sentence`` the dataset doesn't know (links excepted)."""
+    links = [m.span() for m in _URL.finditer(sentence)]
+    found = []
+    for raw, start, _, channel in phone.find_channels(sentence):
+        if any(s <= start < e for s, e in links):
+            continue  # part of a source link, not a contact detail
+        if store is None or store.by_canonical(channel.canonical) is None:
+            found.append(raw)
+    for m in _SHORT.finditer(phone.digits(sentence)):
+        code = m.group(0)
+        if any(s <= m.start() < e for s, e in links):
+            continue
+        if phone.mentions_short_code(sentence, code) and (store is None or store.by_canonical(code) is None):
+            found.append(code)
+    return found
+
+
+def strip_unlisted(answer: str, store: ContactStore | None) -> tuple[str, list[str]]:
+    """Every sentence that gives a contact detail the dataset doesn't know, removed.
+
+    A model must not hand a frightened person a phone number nobody checked, even
+    one that appears in the retrieved text: it may belong to another office than
+    the sentence says. Contact details reach the user only from the dataset, so
+    this runs whether or not there is one (without one, every contact detail goes).
+    """
+    if not answer:
+        return answer, []
+    removed: list[str] = []
+    lines = []
+    for line in answer.split("\n"):
+        kept = []
+        for sentence in _SENTENCE.split(line):
+            bad = _unlisted(sentence, store)
+            if bad:
+                removed.extend(bad)
+            else:
+                kept.append(sentence)
+        if kept or not line.strip():
+            lines.append(" ".join(kept))
+    text = "\n".join(lines)
+    # A section the removal emptied goes with its tag.
+    text = re.sub(r"(\[\[[A-Z_ ]+\]\])\s*(?=\[\[|\Z)", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip(), removed
+
+
+def finish_report(answer: str, o: Offer | None, store: ContactStore | None) -> tuple[str, list[str]]:
+    """The answer with contacts from the dataset only, and the details removed."""
     answer = expand(answer, o)
     answer = canonicalise_aliases(answer, o)
-    return canonicalise_numbers(answer, store)
+    answer = canonicalise_numbers(answer, store)
+    return strip_unlisted(answer, store)
+
+
+def finish(answer: str, o: Offer | None, store: ContactStore | None) -> str:
+    return finish_report(answer, o, store)[0]

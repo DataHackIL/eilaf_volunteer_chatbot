@@ -19,3 +19,12 @@ def _staff_screen_open_for_tests(monkeypatch):
     from app.whatsapp import config
 
     monkeypatch.setattr(config, "STAFF_OPEN", True)
+
+
+@pytest.fixture(autouse=True)
+def _no_contacts_dataset(monkeypatch):
+    """Tests never read the developer's data/static/contacts.json. With no dataset the
+    bot gives no contact details at all; tests of the dataset pass their own store."""
+    from app.whatsapp import conversation
+
+    monkeypatch.setattr(conversation, "get_contact_store", lambda: None)

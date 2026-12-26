@@ -128,3 +128,36 @@ def test_a_purpose_on_the_line_after_the_token_stays_with_its_card(store):
     offer = ct.offer(store, PASSAGES, Language.HEBREW)
     out = ct.finish("[[SUMMARY]]\nס\n[[CONTACTS]]\n{{C1}}\nלמידע על התיק.\n[[CAVEATS]]\nכ", offer, store)
     assert '*מנ"ע*\nלמידע על התיק.\n• טלפון' in out
+
+
+# --- dataset-only: the model never hands out a contact detail of its own -------------
+
+def test_without_a_dataset_no_contact_detail_survives():
+    answer = "[[SUMMARY]]\nמגיע לכם מענק של 5,000 ₪. התקשרו ל-02-5017030 לפרטים.\n[[CONTACTS]]\nמנ\"ע 02-5017030\n[[CAVEATS]]\nעד 30 יום."
+    out, removed = ct.finish_report(answer, None, None)
+    assert "02-5017030" not in out and removed
+    assert "[[CONTACTS]]" not in out  # nothing vouched for, so no section
+    assert "5,000 ₪" in out and "עד 30 יום." in out  # amounts and deadlines are not contacts
+
+
+def test_unknown_number_goes_even_when_the_dataset_exists(store):
+    offer = ct.offer(store, PASSAGES, Language.HEBREW)
+    out, removed = ct.finish_report("[[SUMMARY]]\nפנו ל-{{C1}}. או חייגו *9999 עכשיו.", offer, store)
+    assert '*מנ"ע*' not in out  # inline form outside contacts
+    assert "02-5017030" in out and "*9999" not in out and removed == ["*9999"]
+
+
+def test_contacts_section_keeps_only_cards(store):
+    offer = ct.offer(store, PASSAGES, Language.HEBREW)
+    out = ct.finish("[[SUMMARY]]\nס\n[[CONTACTS]]\n{{C1}} - מידע\nסניף ביטוח לאומי הקרוב\n[[CAVEATS]]\nכ", offer, store)
+    assert "סניף ביטוח לאומי" not in out and '*מנ"ע*' in out
+
+
+def test_unknown_hotline_short_code_is_removed_known_one_kept(store):
+    out, removed = ct.finish_report("לתמיכה התקשרו למוקד 1299. או לקו 1201.", None, store)
+    assert "1299" not in out and "1201" in out and removed == ["1299"]
+
+
+def test_a_source_link_is_not_a_contact():
+    out, removed = ct.finish_report("מידע נוסף באתר https://www.gov.il/he/pages/972525555555 [2].", None, None)
+    assert removed == [] and "https://www.gov.il" in out

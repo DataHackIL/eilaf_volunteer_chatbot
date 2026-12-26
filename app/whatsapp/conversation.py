@@ -1440,8 +1440,12 @@ def _run_pipeline(session: Session) -> list[Reply]:
             answer = t.GENERATOR_ERROR.value
     answer_raw = answer  # with the model's own [n] markers, which clean_answer strips
     answer = answer_text.clean_answer(answer)
+    contacts_removed: list[str] = []
     if contexts and not failed and not limited:
-        answer = contact_text.finish(answer, offered, contact_store)
+        # Contact details come from the dataset only: anything else is removed.
+        answer, contacts_removed = contact_text.finish_report(answer, offered, contact_store)
+        if contacts_removed:
+            logger.warning("contact details not in the contacts dataset, sentences removed: %s", contacts_removed)
     ungrounded: list[str] = []
     unverified = False
     grounding: dict | None = None
@@ -1507,6 +1511,7 @@ def _run_pipeline(session: Session) -> list[Reply]:
         "ungrounded_figures": ungrounded,
         "grounding": grounding,
         "contacts_offered": [e.id for e in offered.entities] if offered else [],
+        "contacts_removed": contacts_removed,
         "expired_dropped": sorted({d.id for d in expired}) if expired else [],
         "stale_since": stale_since.isoformat() if stale_since else None,
         # Input for ``support_report`` (staff only; popped there). The full passage texts:

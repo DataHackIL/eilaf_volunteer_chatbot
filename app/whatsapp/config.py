@@ -130,6 +130,8 @@ GROUND_MODE = os.environ.get("EILAF_GROUND_MODE", "enforce").strip().lower()
 # Contacts come from the curated dataset (data/static/contacts.json, built by
 # ``python -m data.contacts``): the model refers to a contact by token and code writes
 # its name and numbers. On by default; "0" turns it off. A missing file is the same as off.
+# Off does NOT let the model write contacts itself: contact details reach the user only
+# from the dataset, so with it off (or missing) answers carry no phone numbers at all.
 CONTACTS = os.environ.get("EILAF_CONTACTS", "1") != "0"
 # At most this many contacts are offered to the model per answer.
 CONTACTS_MAX = int(os.environ.get("EILAF_CONTACTS_MAX", 8))

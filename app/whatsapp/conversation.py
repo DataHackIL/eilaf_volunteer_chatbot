@@ -78,12 +78,13 @@ from pathlib import Path
 from app.i18n import TEXTS, Language
 from app.language import detect_language
 from app.whatsapp import config
-from app.whatsapp.pipeline_singleton import get_pipeline
+from app.whatsapp.pipeline_singleton import get_contact_store, get_pipeline
 from app.whatsapp.reporting import build_report, get_report_store
 from app.whatsapp.sessions import get_session_store
 from app.whatsapp.users import get_user_store, user_key
 from chatbot.rag.documents import format_citation
 from app.whatsapp import answer as answer_text
+from app.whatsapp import contacts as contact_text
 from app.whatsapp import handoff, pii, retention, stats, support, votes
 from chatbot.rag.documents import freshness
 from chatbot.rag.pipeline.pipeline import DEFAULT_CONTEXT_ANCHOR
@@ -1410,6 +1411,8 @@ def _run_pipeline(session: Session) -> list[Reply]:
     # Retrieval already succeeded; a generator key/quota error still lets us show
     # the sources.
     failed = None
+    offered: contact_text.Offer | None = None
+    contact_store = None
     limited = bool(contexts) and stats.over_daily_limit()
     if limited:
         # The day's spend cap: no model call, and the user is told when to come back.
@@ -1418,11 +1421,18 @@ def _run_pipeline(session: Session) -> list[Reply]:
         # Nothing to ground on: say so in the user's language, without a model call.
         answer = t.NO_INFO.value
     else:
+        # Contacts the passages mention, offered to the model as tokens: code writes
+        # their names and numbers afterwards (app/whatsapp/contacts.py).
+        contact_store = get_contact_store()
+        offered = contact_text.offer(
+            contact_store, [d.text or "" for d in contexts], session.language, config.CONTACTS_MAX
+        )
         try:
             answer = pipeline.generator.generate(
                 answer_text.with_history(_with_details(session), history, _HISTORY_NOTE),
                 contexts,
                 session.language.prompt_name,
+                **({"contacts": offered.prompt_lines()} if offered else {}),
             )
         except Exception as exc:  # noqa: BLE001 — any SDK/quota error becomes a plain message
             failed = f"{type(exc).__name__}: {exc}"
@@ -1430,6 +1440,8 @@ def _run_pipeline(session: Session) -> list[Reply]:
             answer = t.GENERATOR_ERROR.value
     answer_raw = answer  # with the model's own [n] markers, which clean_answer strips
     answer = answer_text.clean_answer(answer)
+    if contexts and not failed and not limited:
+        answer = contact_text.finish(answer, offered, contact_store)
     ungrounded: list[str] = []
     unverified = False
     grounding: dict | None = None
@@ -1437,6 +1449,8 @@ def _run_pipeline(session: Session) -> list[Reply]:
     if contexts and not failed and not limited and config.GROUND_NUMBERS:
         sources = [d.text or "" for d in contexts]
         sources += [str(c) for d in contexts for c in (getattr(d, "citations", None) or [])]
+        # The contact cards code wrote in: extraction already checked them against the corpus.
+        sources += offered.cards() if offered else []
         # What the user typed is not evidence: an amount they suggested must not vouch
         # for the same amount in the answer.
         checked, ungrounded, grounding_details = answer_text.ground_report(answer, sources)
@@ -1492,6 +1506,7 @@ def _run_pipeline(session: Session) -> list[Reply]:
         "retrieval_query": translated if translated != query else None,
         "ungrounded_figures": ungrounded,
         "grounding": grounding,
+        "contacts_offered": [e.id for e in offered.entities] if offered else [],
         "expired_dropped": sorted({d.id for d in expired}) if expired else [],
         "stale_since": stale_since.isoformat() if stale_since else None,
         # Input for ``support_report`` (staff only; popped there). The full passage texts:

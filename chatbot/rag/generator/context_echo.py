@@ -16,7 +16,11 @@ from chatbot.rag.generator.base import Generator
 
 class ContextEchoGenerator(Generator):
     def generate(
-        self, query: str, contexts: Sequence[Document], language: str = "Hebrew"
+        self,
+        query: str,
+        contexts: Sequence[Document],
+        language: str = "Hebrew",
+        contacts: Sequence[str] | None = None,
     ) -> str:
         # Verbatim passage echo — no phrasing, so ``language`` is ignored.
         return "\n\n---\n\n".join(doc.text for doc in contexts)

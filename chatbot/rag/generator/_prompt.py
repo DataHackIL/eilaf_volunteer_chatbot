@@ -42,8 +42,9 @@ def build_system(language: str = "Hebrew") -> str:
         "[[ENTITLEMENTS]] What the person is entitled to: up to 5 '•' items, one fact "
         "each, with amounts, percentages and durations on their own line.\n"
         "[[HOW_TO_CLAIM]] The steps to apply, in order.\n"
-        "[[CONTACTS]] Whom to contact, with a phone number or link only if a source "
-        "gives it.\n"
+        "[[CONTACTS]] Whom to contact: each listed contact token that fits the "
+        "question on its own line, followed by a few words on what to contact it for; "
+        "for anyone not listed, a phone number or link only if a source gives it.\n"
         "[[CAVEATS]] Conditions, deadlines and exceptions that depend on the person's "
         "circumstances. This is general information, not legal advice.\n"
         "If the sources do not contain the answer, write only [[SUMMARY]] saying so.\n"
@@ -54,6 +55,11 @@ def build_system(language: str = "Hebrew") -> str:
         "themselves, so when a passage you relied on lists where its information "
         "comes from, name that reference, including its link when one is "
         "given.\n"
+        "If the message has a block headed 'אנשי קשר', it lists verified contacts "
+        "as tokens ({{C1}}, {{C2}}, ...). Refer to a listed contact only by writing its "
+        "token exactly, e.g. 'call {{C2}}', in any section: the token is replaced with "
+        "the contact's standard name and details. Never write a listed contact's "
+        "name, phone number or email yourself, and never invent a token.\n"
         "If the question is preceded by a block headed 'שיחה קודמת', that is the "
         "earlier conversation: use it only to understand what the question "
         "refers to (for example 'and my children?'). Never treat it as a source.\n"
@@ -81,14 +87,25 @@ def _format_passage(index: int, doc: Document) -> str:
     return "\n".join(lines)
 
 
-def build_user_message(query: str, contexts: Sequence[Document]) -> str:
+# Heads the verified-contacts block; the system prompt refers to it by this name.
+CONTACTS_LABEL = "אנשי קשר"
+
+
+def build_user_message(
+    query: str, contexts: Sequence[Document], contacts: Sequence[str] | None = None
+) -> str:
     """Render the retrieved passages + the question into one user message.
 
     Passages are numbered from 1 so the model can cite them ([1], [2], …); each
     ``doc.text`` already carries its heading breadcrumb from the loader, and any
     ``doc.citations`` follow it as ``מקור:`` lines the answer can refer the user to.
+    ``contacts`` are the verified-contact lines (``{{C1}} = name``) the answer may
+    refer to by token; code fills the tokens in afterwards.
     """
     passages = "\n\n".join(
         _format_passage(i, doc) for i, doc in enumerate(contexts, start=1)
     )
-    return f"מקורות:\n{passages}\n\nשאלה: {query}"
+    block = ""
+    if contacts:
+        block = f"\n\n{CONTACTS_LABEL}:\n" + "\n".join(contacts)
+    return f"מקורות:\n{passages}{block}\n\nשאלה: {query}"

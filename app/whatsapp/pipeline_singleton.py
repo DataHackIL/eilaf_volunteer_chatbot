@@ -27,7 +27,8 @@ from chatbot.rag.generator import (
     gemini_rotation,
 )
 from chatbot.rag.pipeline import RAGPipeline
-from chatbot.rag.pipeline.pipeline import DEFAULT_STATIC_DIR
+from chatbot.rag.contacts import ContactStore, JsonContactStore
+from chatbot.rag.pipeline.pipeline import CONTACTS_PATH, DEFAULT_STATIC_DIR
 from chatbot.rag.reranker import BM25Reranker
 from chatbot.rag.translator import (
     GlossaryTranslator,
@@ -76,6 +77,24 @@ def _build_inner_translator() -> Translator | None:
 
 _current: RAGPipeline | None = None
 _lock = threading.Lock()
+_contacts: ContactStore | None = None
+
+
+def get_contact_store() -> ContactStore | None:
+    """The curated contacts dataset, or None when it is off or not built yet.
+
+    Built once; the store itself re-reads the file whenever it changes, so a
+    reviewer's edit needs no restart. A dataset that appears after boot is picked
+    up too: the check repeats until the file exists.
+    """
+    global _contacts
+    if not config.CONTACTS:
+        return None
+    if _contacts is None and CONTACTS_PATH.is_file():
+        with _lock:
+            if _contacts is None:
+                _contacts = JsonContactStore(CONTACTS_PATH)
+    return _contacts
 
 
 def get_pipeline() -> RAGPipeline:

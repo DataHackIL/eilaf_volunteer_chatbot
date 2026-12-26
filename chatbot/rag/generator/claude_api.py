@@ -89,7 +89,11 @@ class ClaudeGenerator(Generator):
         return next((b.text for b in response.content if b.type == "text"), "").strip()
 
     def generate(
-        self, query: str, contexts: Sequence[Document], language: str = "Hebrew"
+        self,
+        query: str,
+        contexts: Sequence[Document],
+        language: str = "Hebrew",
+        contacts: Sequence[str] | None = None,
     ) -> str:
         # No passages retrieved → nothing to ground on; skip the API call.
         if not contexts:
@@ -101,7 +105,7 @@ class ClaudeGenerator(Generator):
             max_tokens=self.max_tokens,
             thinking={"type": "disabled"},
             system=build_system(language),
-            messages=[{"role": "user", "content": build_user_message(query, contexts)}],
+            messages=[{"role": "user", "content": build_user_message(query, contexts, contacts)}],
         )
 
         usage = response.usage

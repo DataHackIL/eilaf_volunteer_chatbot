@@ -19,7 +19,11 @@ class RandomPassagesGenerator(Generator):
         self._rng = random.Random(seed)
 
     def generate(
-        self, query: str, contexts: Sequence[Document], language: str = "Hebrew"
+        self,
+        query: str,
+        contexts: Sequence[Document],
+        language: str = "Hebrew",
+        contacts: Sequence[str] | None = None,
     ) -> str:
         if not contexts:
             return ""

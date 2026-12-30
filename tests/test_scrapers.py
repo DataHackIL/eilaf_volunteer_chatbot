@@ -70,7 +70,12 @@ def test_fill_sections_walks_nested_components():
     # Text after the card stays in the section still open, in document order;
     # each piece read once — the list item holding the card is not read whole.
     assert card["heading"] == "Card"
-    assert card["text"].splitlines() == ["card body", "plain item", "degree | amount", "100% | 4,711"]
+    assert card["text"].splitlines() == [
+        "card body",
+        "plain item",
+        "degree | amount",
+        "100% | 4,711",
+    ]
 
 
 # ── btl.gov.il ───────────────────────────────────────────────────────────────
@@ -90,7 +95,9 @@ def _btl_lobby_json() -> str:
         "children": [
             {
                 "url": "https://www.btl.gov.il/benefits/X/Pages/elig.aspx",
-                "html": _btl_page("תנאי זכאות", "<p>מי זכאי.</p><h2>חריגים</h2><p>חריג.</p>"),
+                "html": _btl_page(
+                    "תנאי זכאות", "<p>מי זכאי.</p><h2>חריגים</h2><p>חריג.</p>"
+                ),
                 "children": [],
             },
             {
@@ -138,7 +145,9 @@ def test_btl_page_track_reaches_every_segment_under_it():
         "https://www.btl.gov.il/benefits/X/Pages/default.aspx",
         page_tracks={"לנפגעי פעולות איבה": "hostile_acts"},
     )
-    docs = _flatten_json_tree(scraper.parse(_btl_lobby_json()), source="t.json", merge_chars=0)
+    docs = _flatten_json_tree(
+        scraper.parse(_btl_lobby_json()), source="t.json", merge_chars=0
+    )
     tracks = {d.text.splitlines()[-1]: d.meta.get("track") for d in docs}
     assert tracks["מסלול נפרד."] == "hostile_acts"
     assert tracks["מימון לימודים."] == "hostile_acts"  # inherited by the sub-page

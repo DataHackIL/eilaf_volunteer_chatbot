@@ -27,13 +27,15 @@ _ARTICLE = "#article-content"
 # box (a digest that repeats the article's own text, at times verbatim), the
 # "you might also be interested in" link table, the "did this page help you?"
 # widget, reference cards that only link to other pages, and the title header.
-_STRIP = ", ".join((
-    "#twoMinutesV2",
-    ".external-component",
-    ".feedback-component",
-    ".ref-block",
-    ".article-content-header",
-))
+_STRIP = ", ".join(
+    (
+        "#twoMinutesV2",
+        ".external-component",
+        ".feedback-component",
+        ".ref-block",
+        ".article-content-header",
+    )
+)
 # Contact cards (the health funds' support lines) whose name is only in the
 # logo: the card's accessible label is the one place it is spelled out.
 _LABELLED_CARDS = ".info[aria-label]"
@@ -60,7 +62,9 @@ class HealthGovScraper(BaseHTMLScraper):
         soup = BeautifulSoup(content, "html.parser")
         article = soup.select_one(_ARTICLE)
         if article is None:
-            raise RuntimeError(f"no {_ARTICLE} on {self.target_url!r}: page layout changed?")
+            raise RuntimeError(
+                f"no {_ARTICLE} on {self.target_url!r}: page layout changed?"
+            )
         title_el = article.find("h1")
         title = clean_text(title_el.get_text(" ", strip=True)) if title_el else ""
         for junk in article.select(_STRIP):

@@ -10,12 +10,19 @@ which only works if an unwritable cache leaves the app running.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
 
 from chatbot.rag.embedder.base import Embedder
 from chatbot.rag.pipeline.embedding_cache import load_or_encode
+
+# root ignores directory permissions, so a read-only directory is not read-only to it.
+needs_non_root = pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0,
+    reason="directory permissions do not bind root",
+)
 
 TEXTS = ["alpha", "beta", "gamma"]
 
@@ -67,6 +74,7 @@ def _restore(path):
         child.chmod(0o600)
 
 
+@needs_non_root
 def test_readonly_dir_still_returns_embeddings(tmp_path):
     tmp_path.chmod(0o500)  # empty dir: nothing can be created in it
     try:
@@ -77,6 +85,7 @@ def test_readonly_dir_still_returns_embeddings(tmp_path):
     assert not (tmp_path / "embeddings.npy").exists()
 
 
+@needs_non_root
 def test_readonly_dir_never_clobbers_a_newer_cache(tmp_path):
     # A newer cache written by the host…
     load_or_encode(StubEmbedder(), TEXTS, tmp_path)

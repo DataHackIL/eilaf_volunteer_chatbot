@@ -56,7 +56,9 @@ class _FakePipeline:
                 text="clause",
                 source="benefits.json",
                 id="benefits.json#0",
-                citations=[{"text": "Benefits guide", "url": "https://example.org/benefits"}],
+                citations=[
+                    {"text": "Benefits guide", "url": "https://example.org/benefits"}
+                ],
             )
         ]
 
@@ -200,8 +202,14 @@ def test_show_sources_on_an_older_answer_shows_its_own(fake_pipeline, monkeypatc
     )
     conversation.handle_message(wa, text="second?")
 
-    assert "Benefits guide" in conversation.handle_message(wa, button_id="sources:1")[0].body
-    assert "Second source" in conversation.handle_message(wa, button_id="sources:2")[0].body
+    assert (
+        "Benefits guide"
+        in conversation.handle_message(wa, button_id="sources:1")[0].body
+    )
+    assert (
+        "Second source"
+        in conversation.handle_message(wa, button_id="sources:2")[0].body
+    )
 
 
 def test_show_sources_after_they_are_gone(fake_pipeline):
@@ -244,7 +252,9 @@ def test_a_new_user_gets_the_full_welcome_and_is_remembered(fake_pipeline, user_
     assert record is not None and record.language == "en"
 
 
-def test_a_returning_user_gets_welcome_back_in_their_language(fake_pipeline, user_store):
+def test_a_returning_user_gets_welcome_back_in_their_language(
+    fake_pipeline, user_store
+):
     wa = "972500000101"
     user_store.touch(user_key(wa, "pepper"), "ar", "2026-10-01")
     conversation.reset(wa)
@@ -283,7 +293,9 @@ def test_the_record_holds_no_phone_number(fake_pipeline, user_store):
     assert wa.encode() not in user_store.path.read_bytes()
 
 
-def test_a_broken_user_store_does_not_break_the_conversation(fake_pipeline, monkeypatch):
+def test_a_broken_user_store_does_not_break_the_conversation(
+    fake_pipeline, monkeypatch
+):
     class Broken:
         def get(self, key):
             raise OSError("disk gone")
@@ -376,8 +388,13 @@ def test_a_second_question_is_not_polluted_by_the_greeting(fake_pipeline):
     assert fake_pipeline.retrieve_calls[-1]["query"] == "hi what am I entitled to?"
 
     # The opening message was consumed, not kept for every later question.
+    # A short follow-up is joined to the question before it — but not to the
+    # greeting, which is gone.
     conversation.handle_message(wa, text="and who is eligible?")
-    assert fake_pipeline.retrieve_calls[-1]["query"] == "and who is eligible?"
+    assert (
+        fake_pipeline.retrieve_calls[-1]["query"]
+        == "what am I entitled to? and who is eligible?"
+    )
 
 
 def test_language_button_switches_without_losing_the_step(fake_pipeline):
@@ -429,7 +446,10 @@ def test_keyword_as_the_very_first_message_still_reaches_the_question(fake_pipel
 
     replies = conversation.handle_message(wa, button_id="lang:ar")
     assert conversation._SESSIONS[wa].step is conversation.Step.QUERY
-    assert replies[0].body == ArabicText.QUERY_PROMPT.value
+    assert (
+        ArabicText.QUERY_PROMPT.value in replies[0].body
+        and ArabicText.WELCOME.value in replies[0].body
+    )
     # The keyword is not mistaken for the start of a question.
     assert conversation._SESSIONS[wa].pending_query == ""
 
@@ -548,10 +568,14 @@ def webhook_client(monkeypatch):
     monkeypatch.setattr(server.config, "VERIFY_TOKEN", "verify-me")
     monkeypatch.setattr(server.config, "APP_SECRET", "")  # skip signature in tests
     sent: list = []
-    monkeypatch.setattr(server, "_send", lambda wa_id, reply: sent.append((wa_id, reply)))
+    monkeypatch.setattr(
+        server, "_send", lambda wa_id, reply: sent.append((wa_id, reply))
+    )
     # The typing indicator lands in the same list, so tests can check ordering.
     monkeypatch.setattr(
-        server.client, "show_typing", lambda message_id: sent.append(("typing", message_id))
+        server.client,
+        "show_typing",
+        lambda message_id: sent.append(("typing", message_id)),
     )
     with TestClient(server.app) as client:
         yield client, sent
@@ -575,7 +599,11 @@ def test_webhook_verification_rejects_bad_token(webhook_client):
     client, _ = webhook_client
     resp = client.get(
         "/webhook",
-        params={"hub.mode": "subscribe", "hub.verify_token": "wrong", "hub.challenge": "x"},
+        params={
+            "hub.mode": "subscribe",
+            "hub.verify_token": "wrong",
+            "hub.challenge": "x",
+        },
     )
     assert resp.status_code == 403
 
@@ -592,7 +620,11 @@ def test_webhook_dispatches_inbound_text(webhook_client):
                         "field": "messages",
                         "value": {
                             "messages": [
-                                {"from": "972500000000", "type": "text", "text": {"body": "hi"}}
+                                {
+                                    "from": "972500000000",
+                                    "type": "text",
+                                    "text": {"body": "hi"},
+                                }
                             ]
                         },
                     }
@@ -610,7 +642,9 @@ def test_webhook_dispatches_inbound_text(webhook_client):
 
 def test_webhook_ignores_status_callbacks(webhook_client):
     client, sent = webhook_client
-    payload = {"entry": [{"changes": [{"value": {"statuses": [{"status": "delivered"}]}}]}]}
+    payload = {
+        "entry": [{"changes": [{"value": {"statuses": [{"status": "delivered"}]}}]}]
+    }
     resp = client.post("/webhook", json=payload)
     assert resp.status_code == 200
     assert sent == []
@@ -682,7 +716,9 @@ def test_typing_indicator_shown_before_the_reply(webhook_client):
     conversation.reset(wa)
     client.post(
         "/webhook",
-        json=_inbound({"from": wa, "id": "wamid.X", "type": "text", "text": {"body": "hi"}}),
+        json=_inbound(
+            {"from": wa, "id": "wamid.X", "type": "text", "text": {"body": "hi"}}
+        ),
     )
     assert sent[0] == ("typing", "wamid.X")
     assert sent[1][0] == wa
@@ -698,7 +734,9 @@ def test_typing_indicator_failure_does_not_block_the_reply(webhook_client, monke
     conversation.reset(wa)
     client.post(
         "/webhook",
-        json=_inbound({"from": wa, "id": "wamid.Y", "type": "text", "text": {"body": "hi"}}),
+        json=_inbound(
+            {"from": wa, "id": "wamid.Y", "type": "text", "text": {"body": "hi"}}
+        ),
     )
     assert len(sent) == 1 and sent[0][0] == wa
 
@@ -798,10 +836,14 @@ def test_send_failure_carries_the_graph_api_explanation(monkeypatch):
     is where Meta actually says *why* — an expired token and a recipient missing
     from the test allow-list look identical in the log without it.
     """
-    body = '{"error":{"message":"(#131030) Recipient phone number not in allowed list"}}'
+    body = (
+        '{"error":{"message":"(#131030) Recipient phone number not in allowed list"}}'
+    )
     request = httpx.Request("POST", "https://graph.facebook.com/v21.0/1/messages")
     monkeypatch.setattr(
-        client.httpx, "post", lambda *a, **k: httpx.Response(400, text=body, request=request)
+        client.httpx,
+        "post",
+        lambda *a, **k: httpx.Response(400, text=body, request=request),
     )
     monkeypatch.setattr(client.config, "ACCESS_TOKEN", "t0ken")
     monkeypatch.setattr(client.config, "PHONE_NUMBER_ID", "1")
@@ -828,6 +870,9 @@ def test_dev_serves_on_a_rejected_token(monkeypatch):
     """Outside prod the same token only warns — offline work stays possible."""
     monkeypatch.setattr(server, "get_pipeline", lambda: None)
     monkeypatch.setattr(server.config, "IS_PROD", False)
+    # Set here rather than read from a developer's .env, so the test means the same
+    # thing on a machine (or CI runner) without one.
+    monkeypatch.setattr(server.config, "VERIFY_TOKEN", "a-token")
     monkeypatch.setattr(
         server.client,
         "check_token",
@@ -987,7 +1032,9 @@ def test_each_language_phrase_restarts(fake_pipeline):
         conversation.handle_message("u-lang", text="what am I entitled to?")
         conversation.handle_message("u-lang", text="what am I entitled to?")
         conversation.handle_message("u-lang", text=phrase)
-        assert conversation._SESSIONS["u-lang"].query == "", f"{phrase!r} did not restart"
+        assert conversation._SESSIONS["u-lang"].query == "", (
+            f"{phrase!r} did not restart"
+        )
 
 
 def test_welcome_tells_the_user_how_to_restart(fake_pipeline):
@@ -1081,7 +1128,9 @@ def test_typed_text_at_the_consent_step_is_not_consent(fake_pipeline, store):
 
         assert store.saved == [], f"{answer!r} wrongly approved a report"
         assert _button_ids(replies[0]) == ["report:approve", "report:cancel"]
-        assert conversation._SESSIONS["u-typed"].step is conversation.Step.REPORT_CONSENT
+        assert (
+            conversation._SESSIONS["u-typed"].step is conversation.Step.REPORT_CONSENT
+        )
 
 
 def test_cancel_saves_nothing_and_returns_to_the_question_step(fake_pipeline, store):
@@ -1247,7 +1296,11 @@ def test_welcome_tells_the_user_how_to_report(fake_pipeline):
 
 @pytest.mark.parametrize(
     "phrase,language",
-    [("report", Language.ENGLISH), ("דיווח", Language.HEBREW), ("تبليغ", Language.ARABIC)],
+    [
+        ("report", Language.ENGLISH),
+        ("דיווח", Language.HEBREW),
+        ("تبليغ", Language.ARABIC),
+    ],
 )
 def test_reporting_as_the_very_first_message_reads_in_that_language(
     fake_pipeline, store, phrase, language
@@ -1322,7 +1375,9 @@ def test_s3_store_key_layout_and_body():
     assert location == f"s3://eilaf-reports/{call['Key']}"
 
 
-@pytest.mark.parametrize("prefix", ["conversations", "conversations/", "/conversations/"])
+@pytest.mark.parametrize(
+    "prefix", ["conversations", "conversations/", "/conversations/"]
+)
 def test_s3_prefix_is_normalised(prefix):
     """Joining a prefix blindly gives "conversations2026/…" or a double slash,
     each of which reads as a different folder in the console."""
@@ -1414,7 +1469,9 @@ def test_correcting_the_language_repeats_the_notice(dev_mode, language):
     the welcome — which is where the notice was."""
     conversation.reset("u-devlang")
     conversation.handle_message("u-devlang", text="hello")
-    replies = conversation.handle_message("u-devlang", button_id=f"lang:{language.value}")
+    replies = conversation.handle_message(
+        "u-devlang", button_id=f"lang:{language.value}"
+    )
     assert TEXTS[language].DEV_NOTICE.value in replies[0].body
 
 
@@ -1470,7 +1527,9 @@ def test_the_dev_autosave_never_breaks_a_conversation(
     conversation.reset("u-devfail")
     conversation.handle_message("u-devfail", text="hello")
     with caplog.at_level(logging.WARNING):
-        replies = conversation.handle_message("u-devfail", text="what am I entitled to?")
+        replies = conversation.handle_message(
+            "u-devfail", text="what am I entitled to?"
+        )
 
     assert "answer[" in replies[0].body
     assert "bucket on fire" in caplog.text
@@ -1594,3 +1653,85 @@ def test_install_log_handler_is_dev_only(monkeypatch):
         assert handler in logging.getLogger().handlers
     finally:
         logging.getLogger().removeHandler(handler)
+
+
+def test_choosing_a_language_on_the_welcome_gives_the_whole_welcome_in_it(
+    fake_pipeline,
+):
+    wa = "lang-from-welcome"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    body = conversation.handle_message(wa, button_id="lang:ar")[0].body
+    for part in (
+        ArabicText.WELCOME,
+        ArabicText.QUERY_PROMPT,
+        ArabicText.CHANGE_LANGUAGE,
+        ArabicText.RESTART_HINT,
+        ArabicText.REPORT_HINT,
+    ):
+        assert (
+            part.value in body
+        )  # how to restart, report and change language, not only the question
+
+
+def test_changing_language_after_an_answer_does_not_repeat_the_welcome(fake_pipeline):
+    wa = "lang-after-answer"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    body = conversation.handle_message(wa, button_id="lang:ar")[0].body
+    assert ArabicText.WELCOME.value not in body
+
+
+@pytest.mark.parametrize("text", ["9", "😀", "???", "123456789", "208123456"])
+def test_a_message_with_nothing_to_ask_is_not_sent_to_the_model(fake_pipeline, text):
+    wa = "no-question"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    calls = []
+    real = conversation.get_pipeline().retrieve
+    conversation.get_pipeline().retrieve = lambda *a, **k: (
+        calls.append(a) or real(*a, **k)
+    )
+    replies = conversation.handle_message(wa, text=text)
+    assert calls == [] and replies[0].body == HebrewText.QUERY_PROMPT.value
+
+
+@pytest.mark.parametrize("typed", ["²", "①", "٢٣", "9999999999999999999999"])
+def test_exotic_digits_never_crash_the_option_mapping(typed):
+    from app.channels import twilio_channel as tw
+
+    tw._OFFERED["whatsapp:+1"] = [("a", "A"), ("b", "B")]
+    text, button = tw.map_input("whatsapp:+1", typed, None)
+    assert button is None or button in ("a", "b")
+
+
+def test_a_tampered_button_id_with_a_superscript_number_is_not_a_server_error(
+    fake_pipeline,
+):
+    wa = "tamper"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    for bid in ("details:²", "next:²", "more:²", "sources:²", "fb:²:up"):
+        assert conversation.handle_message(wa, button_id=bid)
+
+
+def test_a_report_keeps_the_contact_line_but_scrubs_numbers_in_the_reason(
+    fake_pipeline, monkeypatch
+):
+    saved = []
+
+    class _Store:
+        def save(self, report):
+            saved.append(report)
+            return "memory://r"
+
+    monkeypatch.setattr(conversation, "get_report_store", lambda: _Store())
+    wa = "report-scrub"
+    conversation.reset(wa)
+    conversation.handle_message(wa, text="שלום")
+    conversation.handle_message(wa, text="דיווח")
+    conversation.handle_message(wa, button_id="report:approve")
+    conversation.handle_message(wa, text="לא נכון, התקשרו אלי 054-7654321")
+    conversation.handle_message(wa, text="dana@example.com")
+    (report,) = saved
+    assert "7654321" not in report["reason"] and report["contact"] == "dana@example.com"

@@ -15,9 +15,10 @@ handler, and ``close`` flushes). The middle one is the caveat worth knowing: a
 process that goes completely quiet holds its last few lines until it exits. For
 a dev log that is a fair trade against running a timer thread.
 
-These logs are **not** redacted. ``server`` logs the sender's ``wa_id`` — the
-user's phone number — when a turn fails, so this is dev-only for the same reason
-the chat capture is: the welcome message says it is happening.
+Phone numbers are masked before a record reaches this handler
+(``app.channels.install_log_redaction``): call sites log a short hash tag, and a
+provider error that quotes the recipient is masked too. The log is still dev-only,
+for the same reason the chat capture is: the welcome message says it is happening.
 """
 
 from __future__ import annotations

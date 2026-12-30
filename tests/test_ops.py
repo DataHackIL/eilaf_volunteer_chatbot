@@ -1,6 +1,7 @@
 """Build stamp, usage log, the daily spend cap and the failure alert."""
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -143,7 +144,10 @@ def test_cost_is_shown_only_when_prices_are_set(monkeypatch):
 def test_the_stamp_names_code_prompt_model_and_corpus(monkeypatch):
     build.register(Pipe(Gen()))
     s = build.stamp()
-    assert s["model"] == "fake-model" and s["passages"] == 1 and s["version"] == "0.1.0"
+    assert s["model"] == "fake-model" and s["passages"] == 1
+    # The released version, read from pyproject.toml: never hard-coded here again.
+    pyproject = Path(build.__file__).resolve().parents[2] / "pyproject.toml"
+    assert f'version = "{s["version"]}"' in pyproject.read_text(encoding="utf-8")
     assert len(s["build"]) == 8 and len(s["prompt"]) == 8 and len(s["corpus"]) == 8
     assert "fake-model" in build.label()
     build.register(None)

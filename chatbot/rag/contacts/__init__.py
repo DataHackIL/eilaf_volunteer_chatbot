@@ -2,7 +2,7 @@
 
 from chatbot.rag.contacts.base import ContactChannel, ContactEntity, ContactStore
 from chatbot.rag.contacts.json_store import JsonContactStore
-from chatbot.rag.contacts.render import Labels, render_block, render_inline
+from chatbot.rag.contacts.render import Labels, render_block
 
 __all__ = [
     "ContactChannel",
@@ -11,5 +11,4 @@ __all__ = [
     "JsonContactStore",
     "Labels",
     "render_block",
-    "render_inline",
 ]

@@ -58,10 +58,3 @@ def render_block(entity: ContactEntity, language: str, labels: Labels) -> str:
         lines.append(note)
     lines.extend(f"• {channel_line(c, labels)}" for c in entity.channels)
     return "\n".join(lines)
-
-
-def render_inline(entity: ContactEntity, language: str) -> str:
-    """Name plus the main number, for running text: "ער\"ן (1201)"."""
-    primary = entity.primary()
-    name = entity.name(language)
-    return f"{name} ({primary.display})" if primary else name

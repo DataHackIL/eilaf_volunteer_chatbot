@@ -15,7 +15,7 @@ from chatbot.rag.documents.documents import Document
 from chatbot.rag.embedder.base import Embedder
 from chatbot.rag.embedder.random_embedder import RandomEmbedder
 from chatbot.rag.generator.context_echo import ContextEchoGenerator
-from chatbot.rag.pipeline.pipeline import RAGPipeline
+from chatbot.rag.pipeline.pipeline import DEFAULT_CONTEXT_ANCHOR, RAGPipeline
 
 # id -> parent_id; mirrors the tree in tests.test_documents (A section + two
 # clauses; B1 is a clause whose heading-only parent "src.json#1" is not a Document).
@@ -192,6 +192,29 @@ def test_per_call_weight_overrides_instance_default():
     # Override wins; None falls back to the instance default.
     assert pipe._encode_query("q", "ctx", 0.25) == pytest.approx([0.75, 0.25])
     assert pipe._encode_query("q", "ctx", None) == pytest.approx([0.6, 0.4])
+
+
+def test_the_default_anchor_pulls_less_than_a_context_the_user_gave():
+    embedder = _FixedEmbedder(
+        {"q": [1.0, 0.0], "ctx": [0.0, 1.0], DEFAULT_CONTEXT_ANCHOR: [0.0, 1.0]}
+    )
+    pipe = RAGPipeline(
+        documents=_DOCS,
+        embedder=embedder,
+        generator=ContextEchoGenerator(),
+        context_weight=0.4,
+        anchor_weight=0.2,
+    )
+    assert pipe._encode_query("q", DEFAULT_CONTEXT_ANCHOR) == pytest.approx([0.8, 0.2])
+    assert pipe._encode_query("q", "ctx") == pytest.approx([0.6, 0.4])
+    # An explicit weight still wins over both.
+    assert pipe._encode_query("q", DEFAULT_CONTEXT_ANCHOR, 0.5) == pytest.approx(
+        [0.5, 0.5]
+    )
+
+
+def test_the_default_anchor_does_not_call_the_user_a_victim():
+    assert "נפגע" not in DEFAULT_CONTEXT_ANCHOR
 
 
 def test_blend_normalises_each_line_first():

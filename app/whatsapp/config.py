@@ -136,6 +136,9 @@ GROUND_MODE = os.environ.get("EILAF_GROUND_MODE", "enforce").strip().lower()
 CONTACTS = os.environ.get("EILAF_CONTACTS", "1") != "0"
 # At most this many contacts are offered to the model per answer.
 CONTACTS_MAX = int(os.environ.get("EILAF_CONTACTS_MAX", 8))
+# The dataset id of the emotional-support line: offered to the model on every answer, and
+# put in the contacts section by code when the person describes distress. Empty = off.
+SUPPORT_CONTACT = os.environ.get("EILAF_SUPPORT_CONTACT", "c-1201").strip()
 # Translate a non-Hebrew question to Hebrew for retrieval (one short extra model call,
 # Claude/Bedrock engines only). Off until scripts/eval_retrieval.py --translate shows
 # it helps on your corpus.

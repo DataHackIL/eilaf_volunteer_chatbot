@@ -142,6 +142,7 @@ def reload_pipeline(static_dir: Path | str | None = None) -> RAGPipeline:
         candidate_k=old.candidate_k,
         sibling_k=old.sibling_k,
         context_weight=old.context_weight,
+        anchor_weight=old.anchor_weight,
         cache_dir=Path(static_dir) / ".embeddings",
         translator=old.translator,
         original_weight=old.original_weight,

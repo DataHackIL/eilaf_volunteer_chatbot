@@ -31,8 +31,8 @@ def entity(name, *values, kind="office", hours=NO_HOURS):
     )
 
 
-HE = node("he.json#0", "מחוז תל אביב - עורכת הדין פלונית 073-3923670 SiyuaVictimsTLV@justice.gov.il")
-AR = node("ar.json#0", "لواء تل أبيب – المحامية فلانة 073-3923670 SiyuaVictimsTLV@justice.gov.il", "ar")
+HE = node("he.json#0", "מחוז תל אביב - עורכת הדין פלונית 073-3923670 victims-tlv@example.gov.il")
+AR = node("ar.json#0", "لواء تل أبيب – المحامية فلانة 073-3923670 victims-tlv@example.gov.il", "ar")
 
 
 def test_invented_channel_is_dropped():
@@ -59,7 +59,7 @@ def test_invented_hours_are_dropped_but_the_channel_stays():
 
 def test_hebrew_and_arabic_pages_merge_into_one_entity_with_corpus_names():
     report = merge.MergeReport()
-    mentions = merge.ground(HE, [entity("ממונה מחוזית, מחוז תל אביב", "073-3923670", "SiyuaVictimsTLV@justice.gov.il", kind="role")], report)
+    mentions = merge.ground(HE, [entity("ממונה מחוזית, מחוז תל אביב", "073-3923670", "victims-tlv@example.gov.il", kind="role")], report)
     mentions += merge.ground(AR, [entity("المفوضة عن لواء تل أبيب", "073-3923670", kind="role")], report)
     [e] = merge.merge(mentions)
     assert e["id"] == "c-0733923670"

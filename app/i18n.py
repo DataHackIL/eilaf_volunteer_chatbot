@@ -52,6 +52,9 @@ class HebrewText(Enum):
     NOT_HELPED_BUTTON = "לא עזר"
     FEEDBACK_THANKS = "תודה! זה עוזר לנו לשפר."
     GENERAL_INFO = "זהו מידע כללי ולא ייעוץ משפטי. לפני שפועלים כדאי לוודא את הפרטים מול הגוף המטפל."
+    EMOTIONAL_SUPPORT = 'אם קשה לכם עכשיו, אפשר לדבר עם מישהו. פרטי הקשר נמצאים תחת הכפתור "{button}".'
+    CONTACTS_BELOW = 'פרטי הקשר המתאימים נמצאים בפירוט המלא.'
+    CONTACT_GENERIC = 'הגוף שמופיע בפרטי הקשר'
     STALE_NOTE = "חלק מהמידע עודכן לאחרונה ב-{date}. זכויות משתנות, ולכן כדאי לוודא שהוא עדיין תקף."
     CLARIFY_PROMPT = (
         "כדי לדייק את התשובה: מה קרה? אפשר ללחוץ על אחד הכפתורים, או לכתוב במילים שלכם. "
@@ -173,6 +176,9 @@ class ArabicText(Enum):
     NOT_HELPED_BUTTON = "ما ساعد"
     FEEDBACK_THANKS = "شكرًا! هيك منتحسّن."
     GENERAL_INFO = "هذه معلومات عامة وليست استشارة قانونية. قبل التصرف تأكدوا من التفاصيل لدى الجهة المختصة."
+    EMOTIONAL_SUPPORT = 'إذا الوضع صعب عليكم هلق، فيكم تحكوا مع حدا. تفاصيل التواصل موجودة تحت الزر "{button}".'
+    CONTACTS_BELOW = 'تفاصيل التواصل المناسبة موجودة بالتفاصيل الكاملة.'
+    CONTACT_GENERIC = 'الجهة المذكورة بتفاصيل التواصل'
     STALE_NOTE = "جزء من المعلومات حُدّث آخر مرة في {date}. الحقوق بتتغير، فمن الأفضل تتأكدوا إنها لسا سارية."
     CLARIFY_PROMPT = (
         "لأعطيكم جواب أدق: شو صار؟ فيكم تضغطوا على زر، أو تكتبوا بكلماتكم. "
@@ -291,6 +297,9 @@ class EnglishText(Enum):
     NOT_HELPED_BUTTON = "Didn't help"
     FEEDBACK_THANKS = "Thank you! That helps us improve."
     GENERAL_INFO = "This is general information, not legal advice. Before acting, confirm the details with the body in charge."
+    EMOTIONAL_SUPPORT = 'If things are hard right now, you can talk to someone. The contact details are under the "{button}" button.'
+    CONTACTS_BELOW = 'The relevant contact details are in the full details.'
+    CONTACT_GENERIC = 'the service listed in the contact details'
     STALE_NOTE = "Some of this information was last updated in {date}. Rights change, so check that it still applies."
     CLARIFY_PROMPT = (
         "To give you a more precise answer: what happened? Tap a button, or write it in your own words. "

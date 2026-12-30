@@ -78,7 +78,7 @@ from pathlib import Path
 from app.i18n import TEXTS, Language
 from app.language import detect_language
 from app.whatsapp import answer as answer_text
-from app.whatsapp import config, handoff, pii, retention, stats, support, votes
+from app.whatsapp import config, distress, handoff, pii, retention, stats, support, votes
 from app.whatsapp import contacts as contact_text
 from app.whatsapp.pipeline_singleton import get_contact_store, get_pipeline
 from app.whatsapp.reporting import build_report, get_report_store
@@ -1530,7 +1530,10 @@ def _run_pipeline(session: Session) -> list[Reply]:
     # the sources.
     failed = None
     offered: contact_text.Offer | None = None
-    contact_store = None
+    contact_store = get_contact_store()
+    support_contact = contact_text.by_id(contact_store, config.SUPPORT_CONTACT)
+    if contact_store is not None and config.SUPPORT_CONTACT and support_contact is None:
+        logger.warning("EILAF_SUPPORT_CONTACT=%s is not in the contacts dataset", config.SUPPORT_CONTACT)
     limited = bool(contexts) and stats.over_daily_limit()
     if limited:
         # The day's spend cap: no model call, and the user is told when to come back.
@@ -1541,9 +1544,12 @@ def _run_pipeline(session: Session) -> list[Reply]:
     else:
         # Contacts the passages mention, offered to the model as tokens: code writes
         # their names and numbers afterwards (app/whatsapp/contacts.py).
-        contact_store = get_contact_store()
         offered = contact_text.offer(
-            contact_store, [d.text or "" for d in contexts], session.language, config.CONTACTS_MAX
+            contact_store,
+            [d.text or "" for d in contexts],
+            session.language,
+            config.CONTACTS_MAX,
+            always=support_contact,
         )
         try:
             answer = pipeline.generator.generate(
@@ -1563,9 +1569,9 @@ def _run_pipeline(session: Session) -> list[Reply]:
     contacts_removed: list[str] = []
     if contexts and not failed and not limited:
         # Contact details come from the dataset only: anything else is removed.
-        answer, contacts_removed = contact_text.finish_report(answer, offered, contact_store)
+        answer, contacts_removed = contact_text.finish_report(answer, offered)
         if contacts_removed:
-            logger.warning("contact details not in the contacts dataset, sentences removed: %s", contacts_removed)
+            logger.warning("contact details outside the contacts section, sentences removed: %s", contacts_removed)
     ungrounded: list[str] = []
     unverified = False
     grounding: dict | None = None
@@ -1667,6 +1673,16 @@ def _run_pipeline(session: Session) -> list[Reply]:
         ],
     }
 
+    # Someone who describes distress gets the emotional-support contact whatever the
+    # search and the model came up with. Added after the checks, so that it cannot make
+    # an answer they emptied look like an answer.
+    support_due = (
+        support_contact
+        if distress.described(f"{session.query} {session.context}")
+        else None
+    )
+    if contexts and not failed and not limited:
+        answer = contact_text.with_contact(answer, support_due, session.language)
     sections = (
         answer_text.parse_sections(answer)
         if (contexts and not failed and not limited)
@@ -1683,6 +1699,9 @@ def _run_pipeline(session: Session) -> list[Reply]:
         if answered
         else (shown or t.NO_ANSWER.value)
     )
+    if answered and support_due:
+        # Contact details stay in the contacts section; this only says where they are.
+        body += "\n\n" + t.EMOTIONAL_SUPPORT.value.format(button=t.DETAILS_BUTTON.value)
     if (failed or not contexts) and _support(session.language):
         body += f"\n\n{_support(session.language)}"
     elif contexts and not failed and not limited:
@@ -1757,10 +1776,12 @@ def _run_pipeline(session: Session) -> list[Reply]:
     if sections:
         # One message: the summary with the choices under it.
         return [Reply(body, buttons=buttons)]
-    return [
-        Reply(body),
-        Reply(t.ASK_ANOTHER.value, buttons=buttons),
-    ]
+    replies = [Reply(body)]
+    if support_due and not answered:
+        # No answer means no contacts section to hold it: send the section on its own.
+        support_card = contact_text.card(support_due, session.language)
+        replies.append(Reply(f"*{t.SECTION_CONTACTS.value}*\n{support_card}"))
+    return [*replies, Reply(t.ASK_ANOTHER.value, buttons=buttons)]
 
 
 def _after_reading(session: Session, key: str) -> list[tuple[str, str]]:

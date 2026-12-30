@@ -143,6 +143,11 @@ The page can show the conversation as the real channel would render it:
 
 ## Layered answers
 
+**Contacts.** Names and numbers come from `data/static/contacts.json` and appear in the
+`[[CONTACTS]]` section only; code removes them anywhere else. When the person describes
+distress (`app/whatsapp/distress.py`), the emotional-support contact
+(`EILAF_SUPPORT_CONTACT`) is always in that section, and is sent alone when there is no answer.
+
 The generator is asked for tagged sections (`[[SUMMARY]]`, `[[ENTITLEMENTS]]`,
 `[[HOW_TO_CLAIM]]`, `[[CONTACTS]]`, `[[CAVEATS]]`; see `chatbot/rag/generator/_prompt.py`).
 The first message is the summary with three buttons: **Full details** (one message

@@ -386,6 +386,10 @@ def test_a_dataset_contact_reaches_the_user_as_its_card(run, monkeypatch, tmp_pa
     monkeypatch.setattr(conversation, "get_pipeline", lambda: _contact_pipeline(gen))
     conversation.handle_message("ct2", None, None)
     conversation.handle_message("ct2", None, "lang:he")
-    body = conversation.handle_message("ct2", "מה הזכויות שלי", None)[0].body
-    assert 'פנו ל-מנ"ע (02-5017030).' in body
+    replies = conversation.handle_message("ct2", "מה הזכויות שלי", None)
+    body = replies[0].body
+    assert 'פנו ל-מנ"ע.' in body and "02-5017030" not in body
+    details = conversation.handle_message("ct2", None, replies[-1].buttons[0][0])
+    contacts = [r.body for r in details if "02-5017030" in r.body]
+    assert len(contacts) == 1 and '*מנ"ע*' in contacts[0]
     assert gen.contacts == ['{{C1}} = מנ"ע']

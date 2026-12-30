@@ -73,6 +73,11 @@ DEFAULT_STATIC_DIR = _STATIC_DIR / "enriched"
 # out of git, and travels the same way (S3 sync / bind mount). Read once, when
 # the translator is built, so an edit takes effect on the next restart.
 GLOSSARY_PATH = _STATIC_DIR / "glossary_ar.csv"
+# The curated who-to-contact dataset (``python -m data.contacts``, read by
+# chatbot/rag/contacts). Same store, same travel; unlike the glossary it is re-read
+# whenever the file changes, so a reviewer's fix needs no restart.
+CONTACTS_PATH = _STATIC_DIR / "contacts.json"
+CONTACTS_REVIEW_PATH = _STATIC_DIR / "contacts_review.csv"
 
 
 class RAGPipeline:

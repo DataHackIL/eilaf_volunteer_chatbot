@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the corpus end to end: scrape → enrich → embed.
+# Rebuild the corpus end to end: scrape → enrich → embed → contacts.
 #
 #   ./scripts/curate_data.sh
 #
@@ -14,6 +14,7 @@
 #   CURATE_SKIP_SCRAPE=1   skip a stage; the other two still run
 #   CURATE_SKIP_ENRICH=1
 #   CURATE_SKIP_EMBED=1
+#   CURATE_SKIP_CONTACTS=1 skip building data/static/contacts.json (python -m data.contacts)
 #   CURATE_SCRAPERS="..."  space-separated data.scraping modules to run
 #                          (default: nevo kol_zchut gov_il btl health_gov
 #                          pdf_source — docx_source is excluded because it
@@ -98,6 +99,16 @@ else
     # a full re-encode — ~1h on CPU for the current corpus — when they did.
     log "embed: warming the embedding cache"
     run_stage "embed" "$PYTHON" -m chatbot.rag.pipeline.warm_cache
+fi
+
+if [ "${CURATE_SKIP_CONTACTS:-0}" = "1" ]; then
+    log "contacts: skipped (CURATE_SKIP_CONTACTS=1)"
+else
+    # The who-to-contact dataset (data/static/contacts.json + contacts_review.csv).
+    # Cached by passage text, so only new or changed passages reach Gemini; reviewers'
+    # edits are kept.
+    log "contacts: extracting the contacts dataset"
+    run_stage "contacts" "$PYTHON" -m data.contacts
 fi
 
 if [ ${#FAILED[@]} -gt 0 ]; then

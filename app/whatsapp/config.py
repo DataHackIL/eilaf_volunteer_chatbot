@@ -128,6 +128,14 @@ GROUND_NUMBERS = os.environ.get("EILAF_GROUND_NUMBERS", "1") != "0"
 # "observe": answer unchanged, but what enforcing would have removed is written to
 # <report dir>/grounding.jsonl for a person to classify (calibration period).
 GROUND_MODE = os.environ.get("EILAF_GROUND_MODE", "enforce").strip().lower()
+# Contacts come from the curated dataset (data/static/contacts.json, built by
+# ``python -m data.contacts``): the model refers to a contact by token and code writes
+# its name and numbers. On by default; "0" turns it off. A missing file is the same as off.
+# Off does NOT let the model write contacts itself: contact details reach the user only
+# from the dataset, so with it off (or missing) answers carry no phone numbers at all.
+CONTACTS = os.environ.get("EILAF_CONTACTS", "1") != "0"
+# At most this many contacts are offered to the model per answer.
+CONTACTS_MAX = int(os.environ.get("EILAF_CONTACTS_MAX", 8))
 # Translate a non-Hebrew question to Hebrew for retrieval (one short extra model call,
 # Claude/Bedrock engines only). Off until scripts/eval_retrieval.py --translate shows
 # it helps on your corpus.

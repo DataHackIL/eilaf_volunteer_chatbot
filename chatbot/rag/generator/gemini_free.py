@@ -73,7 +73,11 @@ class GeminiGenerator(Generator):
         )
 
     def generate(
-        self, query: str, contexts: Sequence[Document], language: str = "Hebrew"
+        self,
+        query: str,
+        contexts: Sequence[Document],
+        language: str = "Hebrew",
+        contacts: Sequence[str] | None = None,
     ) -> str:
         # No passages retrieved → nothing to ground on; skip the API call.
         if not contexts:
@@ -83,7 +87,7 @@ class GeminiGenerator(Generator):
 
         client = self._get_client()
         config = self._build_config(language)
-        message = build_user_message(query, contexts)
+        message = build_user_message(query, contexts, contacts)
 
         for attempt in range(self.max_retries):
             try:

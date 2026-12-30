@@ -345,3 +345,47 @@ def test_more_condition_phrasings_withhold_the_answer():
     ):
         out, removed = answer.ground_numbers("מגיע לך מענק. " + sentence, src)
         assert out == "" and removed, sentence
+
+
+# --- contacts come from the dataset only ---------------------------------------------
+
+def _contact_pipeline(gen):
+    doc = Document(text="מוקד הסיוע עד 5,000 ש\"ח. מענה אנושי: 02-5017030", source="a.json", id="a#1")
+    return RAGPipeline([doc], _Emb(), gen, reranker=None)
+
+
+class _ContactGen(_Gen):
+    def generate(self, q, c, language="Hebrew", contacts=None):
+        self.calls += 1
+        self.contacts = contacts
+        return self.text
+
+
+def test_a_number_from_the_sources_is_not_shown_without_the_dataset(run, monkeypatch):
+    gen = _ContactGen("[[SUMMARY]]הסיוע עד 5,000 ש\"ח. התקשרו ל-02-5017030.")
+    monkeypatch.setattr(conversation, "get_pipeline", lambda: _contact_pipeline(gen))
+    conversation.handle_message("ct1", None, None)
+    conversation.handle_message("ct1", None, "lang:he")
+    body = conversation.handle_message("ct1", "מה הזכויות שלי", None)[0].body
+    trace = conversation.take_trace("ct1")
+    assert "02-5017030" not in body and "5,000" in body
+    assert trace["contacts_removed"] == ["02-5017030"] and gen.contacts is None
+
+
+def test_a_dataset_contact_reaches_the_user_as_its_card(run, monkeypatch, tmp_path):
+    import json
+
+    from chatbot.rag.contacts import JsonContactStore
+
+    path = tmp_path / "contacts.json"
+    path.write_text(json.dumps({"entities": [{"id": "c-025017030", "kind": "office", "names": {"he": 'מנ"ע'},
+                                               "channels": [{"kind": "phone", "canonical": "025017030", "display": "02-5017030"}]}]},
+                               ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(conversation, "get_contact_store", lambda: JsonContactStore(path))
+    gen = _ContactGen("[[SUMMARY]]הסיוע עד 5,000 ש\"ח. פנו ל-{{C1}}.")
+    monkeypatch.setattr(conversation, "get_pipeline", lambda: _contact_pipeline(gen))
+    conversation.handle_message("ct2", None, None)
+    conversation.handle_message("ct2", None, "lang:he")
+    body = conversation.handle_message("ct2", "מה הזכויות שלי", None)[0].body
+    assert 'פנו ל-מנ"ע (02-5017030).' in body
+    assert gen.contacts == ['{{C1}} = מנ"ע']

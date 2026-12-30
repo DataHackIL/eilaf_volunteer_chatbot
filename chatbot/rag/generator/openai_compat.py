@@ -82,7 +82,11 @@ class OpenAICompatibleGenerator(Generator):
         return self._client
 
     def generate(
-        self, query: str, contexts: Sequence[Document], language: str = "Hebrew"
+        self,
+        query: str,
+        contexts: Sequence[Document],
+        language: str = "Hebrew",
+        contacts: Sequence[str] | None = None,
     ) -> str:
         # No passages retrieved → nothing to ground on; skip the API call.
         if not contexts:
@@ -95,7 +99,7 @@ class OpenAICompatibleGenerator(Generator):
             temperature=self.temperature,
             messages=[
                 {"role": "system", "content": build_system(language)},
-                {"role": "user", "content": build_user_message(query, contexts)},
+                {"role": "user", "content": build_user_message(query, contexts, contacts)},
             ],
         )
 

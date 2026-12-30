@@ -604,21 +604,15 @@ def test_the_service_screen_has_no_test_tools_and_one_row_of_actions(
 
 
 def test_the_whole_reading_journey_keeps_one_row_of_actions(page, live):
-    """question -> summary -> full details -> more -> sources -> feedback"""
+    """question -> full answer -> sources -> feedback -> start over"""
     url, pipe = live
     pipe.generator.out = LAYERED
     _ask_in_page(page, url, "מה מגיע לי אחרי פציעה קשה בעבודה")
+    body = page.inner_text("body")
     assert page.locator(".actions").count() == 1
-    _tap(page, "פירוט מלא")
-    assert page.locator(".actions").count() == 1, (
-        "opening the details must not add a second row"
-    )
-    assert "סיוע כספי" in page.inner_text("body") and "ממלאים טופס" in page.inner_text(
-        "body"
-    )
-    _tap(page, "עוד אפשרויות")
-    assert page.locator(".actions").count() == 1
-    _tap(page, "מקורות")
+    assert "סיוע כספי" in body and "ממלאים טופס" in body
+    assert "סיוע בתנאים" not in body  # a stray summary is dropped
+    _tap(page, "הצגת מקורות")
     assert page.locator(".actions").count() == 1 and "מדריך הזכויות" in page.inner_text(
         "body"
     )
@@ -627,16 +621,8 @@ def test_the_whole_reading_journey_keeps_one_row_of_actions(page, live):
     assert page.locator(".actions").count() == 1
     for word in TECH:
         assert word not in page.inner_text("body"), word
-
-
-def test_the_next_step_path_keeps_one_row_of_actions(page, live):
-    url, pipe = live
-    pipe.generator.out = LAYERED
-    _ask_in_page(page, url, "מה מגיע לי אחרי פציעה קשה בעבודה")
-    _tap(page, "מה הצעד הבא?")
-    assert page.locator(".actions").count() == 1 and "ממלאים טופס" in page.inner_text(
-        "body"
-    )
+    _tap(page, "התחלה מחדש")
+    assert "התחלנו מחדש" in page.inner_text("body")
 
 
 def test_the_service_screen_in_arabic(page, live):

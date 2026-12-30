@@ -72,6 +72,8 @@ BUTTONS = [
     "lang:ar",
     "lang:en",
     "refine",
+    "report:start",
+    "restart",
     "help",
     "skip",
     "report:approve",

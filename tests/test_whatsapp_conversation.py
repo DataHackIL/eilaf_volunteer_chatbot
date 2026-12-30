@@ -112,10 +112,10 @@ def test_a_question_is_answered_on_the_turn_it_arrives(fake_pipeline):
     assert "answer[English]" in replies[0].body
     # Sources are held back behind a button rather than appended to the answer.
     assert "Benefits guide" not in replies[0].body
-    assert len(replies) == 2  # answer + follow-up
+    assert len(replies) == 3  # answer, choices, start over
     # The follow-up offers the one lever that still moves retrieval, and the
     # sources.
-    assert _button_ids(replies[1]) == ["refine", "sources:1"]
+    assert _button_ids(replies[1]) == ["refine", "sources:1", "report:start"]
 
     call = fake_pipeline.retrieve_calls[-1]
     # Unconstrained, and on the default anchor: exactly what skipping every
@@ -149,7 +149,7 @@ def test_add_details_re_answers_the_same_question(fake_pipeline):
     assert second["context"] == "תקיפה בבית"  # …new anchor
     assert first["context"] == conversation.DEFAULT_CONTEXT_ANCHOR
     # And the answer is re-issued, itself refinable again.
-    assert _button_ids(replies[1]) == ["refine", "sources:2"]
+    assert _button_ids(replies[1]) == ["refine", "sources:2", "report:start"]
     assert conversation._SESSIONS[wa].step is conversation.Step.QUERY
 
 
@@ -240,7 +240,7 @@ def test_no_sources_button_when_there_are_none(fake_pipeline, monkeypatch):
     conversation.reset(wa)
     conversation.handle_message(wa, text="hi")
     replies = conversation.handle_message(wa, text="What am I entitled to?")
-    assert _button_ids(replies[1]) == ["refine"]
+    assert _button_ids(replies[1]) == ["refine", "report:start"]
 
 
 def test_a_new_user_gets_the_full_welcome_and_is_remembered(fake_pipeline, user_store):
@@ -1089,7 +1089,7 @@ def test_the_transcript_records_both_directions(fake_pipeline):
     conversation.handle_message("u-tr", text="what am I entitled to?")
 
     transcript = conversation._SESSIONS["u-tr"].transcript
-    assert [t.role for t in transcript] == ["user", "bot", "user", "bot", "bot"]
+    assert [t.role for t in transcript] == ["user", "bot", "user"] + ["bot"] * 3
     assert transcript[0].text == "hello"
     assert "answer[" in transcript[3].text
 

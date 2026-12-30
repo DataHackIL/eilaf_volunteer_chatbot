@@ -251,10 +251,10 @@ def finish_report(answer: str, o: Offer | None) -> tuple[str, list[str]]:
     lead = _running_text(parts[0], o, cards, removed).strip()
     block = cards.render()
     if not bodies:
-        # An untagged answer is all summary; it needs its tag only to carry a section.
+        # An untagged answer needs a tag only to carry a contacts section.
         if not block:
             return re.sub(r"\n{3,}", "\n\n", lead), removed
-        bodies, lead = [("SUMMARY", lead)], ""
+        bodies, lead = [("NOTE", lead)], ""
     out = [lead] if lead else []
     out += [f"[[{tag}]]\n{body}" for tag, body in bodies if body]
     if block:
@@ -271,23 +271,15 @@ def card(entity: ContactEntity, language: Language) -> str:
 
 
 def with_contact(answer: str, entity: ContactEntity | None, language: Language) -> str:
-    """``answer`` ready for its layers, with ``entity``'s card in the contacts section.
-
-    Also keeps the section out of the first message: an answer whose summary is gone
-    (removed by a check) would otherwise be shown whole, contacts included.
-    """
+    """``answer`` with ``entity``'s card in its contacts section, once."""
+    if entity is None:
+        return answer
     parts = _TAG.split(answer)
     sections = [(t.upper(), b.strip()) for t, b in zip(parts[1::2], parts[2::2])]
-    if not sections and entity is None:
-        return answer
     if not sections:
-        sections = [("SUMMARY", parts[0].strip())]
+        sections = [("NOTE", parts[0].strip())]
     contacts = next((b for t, b in sections if t == "CONTACTS"), "")
-    if entity is not None and f"*{entity.name(language.value)}*" not in contacts:
+    if f"*{entity.name(language.value)}*" not in contacts:
         contacts = f"{contacts}\n\n{card(entity, language)}".strip()
-    if not contacts:
-        return answer
     rest = [(t, b) for t, b in sections if t != "CONTACTS"]
-    if not any(t == "SUMMARY" and b for t, b in rest):
-        rest.insert(0, ("SUMMARY", TEXTS[language].CONTACTS_BELOW.value))
     return "\n".join(f"[[{t}]]\n{b}" for t, b in [*rest, ("CONTACTS", contacts)] if b)

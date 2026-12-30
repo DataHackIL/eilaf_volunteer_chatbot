@@ -388,12 +388,7 @@
     const b = bubble('bot', html);
     lastBotBubble = b; lastBotItem = it; srcLine(it);
 
-    // (Staff get the trace with it; the public does not, so a layered answer is told by its buttons.)
-    const layered = (it.buttons || []).some(x => /^(details|next):/.test(x.id));
-    if ((it.trace || layered) && idx > 0 && !actionsGiven) {
-      // A layered answer: this very message is the answer, so it carries the actions.
-      addActions(b, it, it);
-    } else if (hasRefine(it) && idx > 0 && !actionsGiven) {
+    if (hasRefine(it) && idx > 0 && !actionsGiven) {
       // This message is the follow-up to an answer: hang copy / feedback on the
       // answer bubble just above it.
       const answerBubble = log.querySelectorAll('.msg.bot')[log.querySelectorAll('.msg.bot').length - 2];

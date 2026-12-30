@@ -94,28 +94,36 @@ T = TEXTS[Language.HEBREW]
 SAD = "ראיתי מישהו נורה ליד הבית שלי ומאז אני לא ישן"
 
 
-@pytest.mark.parametrize("answer", ["[[SUMMARY]]\nאין מידע על עדים.", "אין מידע על עדים."])
-def test_the_card_is_in_the_section_and_the_first_message_points_to_it(ask, answer):
+def _contacts(replies):
+    """The one message that gives a contact detail, checked to be the contacts message."""
+    (found,) = [r for r in replies if "1201" in r.body]
+    assert found is replies[1] and found.body.startswith(f"*{T.SECTION_CONTACTS.value}*")
+    return found
+
+
+@pytest.mark.parametrize("answer", ["[[NOTE]]\nאין מידע על עדים.", "אין מידע על עדים."])
+def test_distress_gets_the_card_and_a_line_that_points_to_it(ask, answer):
     replies = ask(_Pipe(answer), SAD)
-    assert "1201" not in replies[0].body
-    assert T.EMOTIONAL_SUPPORT.value.format(button=T.DETAILS_BUTTON.value) in replies[0].body
-    button = next(b for b, title in replies[-1].buttons if title == T.DETAILS_BUTTON.value)
-    details = conversation.handle_message("d", button_id=button)
-    section = [r.body for r in details if "1201" in r.body]
-    assert len(section) == 1 and section[0].startswith(f"*{T.SECTION_CONTACTS.value}*")
+    assert T.EMOTIONAL_SUPPORT.value in replies[0].body
+    assert "אין מידע על עדים." in replies[0].body
+    _contacts(replies)
 
 
 @pytest.mark.parametrize("pipe", [_Pipe("x", found=False), _Pipe(None)])
-def test_with_no_answer_the_section_is_sent_on_its_own(ask, pipe):
-    bodies = [r.body for r in ask(pipe, SAD)]
-    assert "1201" not in bodies[0]
-    assert bodies[1].startswith(f"*{T.SECTION_CONTACTS.value}*") and "1201" in bodies[1]
+def test_contacts_come_even_with_no_answer(ask, pipe):
+    _contacts(ask(pipe, SAD))
 
 
-def test_an_ordinary_question_gets_no_support_contact(ask):
-    replies = ask(_Pipe("[[SUMMARY]]\nתשובה."), "איך מגישים בקשה לסיוע משפטי במשפט פלילי?")
-    assert not any("1201" in r.body for r in replies)
-    assert "קשה לכם" not in replies[0].body
+def test_every_reply_has_contacts_but_only_distress_gets_the_line(ask):
+    replies = ask(_Pipe("[[ENTITLEMENTS]]\n• זכות."), "איך מגישים בקשה לסיוע משפטי במשפט פלילי?")
+    _contacts(replies)
+    assert T.EMOTIONAL_SUPPORT.value not in replies[0].body
+
+
+def test_an_answer_that_is_only_contacts_says_nothing_was_found(ask):
+    replies = ask(_Pipe("[[CONTACTS]]\n{{C1}} - תמיכה"), "איך מגישים בקשה לסיוע משפטי?")
+    assert T.NO_INFO.value in replies[0].body
+    _contacts(replies)
 
 
 def test_empty_setting_turns_it_off(ask, monkeypatch):

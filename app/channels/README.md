@@ -141,21 +141,22 @@ The page can show the conversation as the real channel would render it:
   gold.jsonl --k 5 --min-hit 0.8` reports hit@k and MRR and lists the misses.
   Run it before and after any change to chunking, embeddings or the corpus.
 
-## Layered answers
+## Sectioned answers
 
 **Contacts.** Names and numbers come from `data/static/contacts.json` and appear in the
 `[[CONTACTS]]` section only; code removes them anywhere else. When the person describes
 distress (`app/whatsapp/distress.py`), the emotional-support contact
 (`EILAF_SUPPORT_CONTACT`) is always in that section, and is sent alone when there is no answer.
 
-The generator is asked for tagged sections (`[[SUMMARY]]`, `[[ENTITLEMENTS]]`,
-`[[HOW_TO_CLAIM]]`, `[[CONTACTS]]`, `[[CAVEATS]]`; see `chatbot/rag/generator/_prompt.py`).
-The first message is the summary with three buttons: **Full details** (one message
-per section, split on line boundaries, 900 characters at most), **Add details** and
-**Show sources**. Section titles come from `app/i18n.py`, so they are always in the
-user's language. An answer without a usable `[[SUMMARY]]` — a model that ignores the
-format, or the echo engine — is shown as before, split by length. Follow-up history and
-`rerun_cases.py` use `answer.plain()`, the answer with the tags removed.
+The generator is asked for tagged sections (`[[ENTITLEMENTS]]`, `[[HOW_TO_CLAIM]]`,
+`[[CONTACTS]]`, `[[CAVEATS]]`; see `chatbot/rag/generator/_prompt.py`). Every reply is three
+messages: the full details; whom to contact, with **Add details**, **Show sources** and
+**Report conversation** under it; and a closing line with **Start over** (WhatsApp takes
+three buttons per message; Twilio lists all the options once, at the end). There is no summary. `[[NOTE]]`
+("the sources don't say") is shown only when there are no entitlements or steps to show.
+Section titles come from `app/i18n.py`, so they are always in the user's language. An
+answer without tags (a model that ignores the format, or the echo engine) is shown as it
+is. Follow-up history and `rerun_cases.py` use `answer.plain()`, the answer without tags.
 
 ## Tester team: checklist, ratings, review
 

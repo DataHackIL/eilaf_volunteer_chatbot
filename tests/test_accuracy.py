@@ -46,7 +46,8 @@ def test_tags_survive_and_each_section_is_checked():
         and "99,999" not in out
         and "עוד שורה" in out
     )
-    assert answer.parse_sections(out)["SUMMARY"] == "סיכום 5,000"
+    assert answer.parse_sections(out)["CAVEATS"] == "תנאי"
+    assert out.split("[[ENTITLEMENTS]]")[0].strip().removeprefix("[[SUMMARY]]") == "סיכום 5,000"
 
 
 def test_if_everything_would_go_nothing_unsupported_is_shown():
@@ -389,7 +390,5 @@ def test_a_dataset_contact_reaches_the_user_as_its_card(run, monkeypatch, tmp_pa
     replies = conversation.handle_message("ct2", "מה הזכויות שלי", None)
     body = replies[0].body
     assert 'פנו ל-מנ"ע.' in body and "02-5017030" not in body
-    details = conversation.handle_message("ct2", None, replies[-1].buttons[0][0])
-    contacts = [r.body for r in details if "02-5017030" in r.body]
-    assert len(contacts) == 1 and '*מנ"ע*' in contacts[0]
+    assert '*מנ"ע*' in replies[1].body and "02-5017030" in replies[1].body
     assert gen.contacts == ['{{C1}} = מנ"ע']

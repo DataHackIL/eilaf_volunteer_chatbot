@@ -115,37 +115,37 @@ def with_history(question: str, history: list[tuple[str, str]], note: str) -> st
     return "\n".join(lines) + f"\n\n{question}"
 
 
-# --- layered answers ------------------------------------------------------------------
-# The generator is asked for tagged sections (see chatbot.rag.generator._prompt). The
-# first message carries only the summary; the rest waits behind a "full details"
-# button and arrives one section per message, so nothing is cut mid-list and a
-# reader on a phone is never handed a wall of text.
+# --- sectioned answers ----------------------------------------------------------------
+# The generator is asked for tagged sections (see chatbot.rag.generator._prompt). There is
+# no summary: it used to say "not enough information" above sections that did hold some.
+# A [[NOTE]] stands in only when there is nothing else to say.
 
 SECTION_ORDER = ("ENTITLEMENTS", "HOW_TO_CLAIM", "CONTACTS", "CAVEATS")
 # Tolerant of case and spaces ("[[ summary ]]"): a model that drifts a little should
 # still be parsed, and above all its tags must never reach the user as text.
 _TAG = re.compile(
-    r"\[\[\s*(SUMMARY|ENTITLEMENTS|HOW_TO_CLAIM|CONTACTS|CAVEATS)\s*\]\]", re.I
+    r"\[\[\s*(NOTE|SUMMARY|ENTITLEMENTS|HOW_TO_CLAIM|CONTACTS|CAVEATS)\s*\]\]", re.I
 )
-DETAIL_MESSAGE_CHARS = 900
 
 
 def parse_sections(text: str) -> dict[str, str] | None:
-    """``{"SUMMARY": ..., "ENTITLEMENTS": ...}`` from a tagged answer, or None.
+    """``{"ENTITLEMENTS": ..., "CONTACTS": ...}`` from a tagged answer, or None if it has
+    no tags or nothing under them (the caller then shows the text as it is).
 
-    None whenever the answer is not usable as layers: no tags, or no summary. The
-    caller then shows the text as it is, so a model that ignores the format costs
-    layout and never content.
+    A ``NOTE`` ("the sources don't say") is kept only when no section says what the
+    person is entitled to or how to claim it: code, not the model, makes sure it never
+    stands above real information. A stray ``SUMMARY`` counts as a note.
     """
     parts = _TAG.split(text or "")
-    if len(parts) < 3:
-        return None
     sections: dict[str, str] = {}
     for tag, body in zip(parts[1::2], parts[2::2]):
         tag, body = tag.upper(), body.strip()
+        tag = "NOTE" if tag == "SUMMARY" else tag
         if body and tag not in sections:
             sections[tag] = body
-    return sections if sections.get("SUMMARY") else None
+    if "ENTITLEMENTS" in sections or "HOW_TO_CLAIM" in sections:
+        sections.pop("NOTE", None)
+    return sections or None
 
 
 def plain(text: str) -> str:
@@ -154,23 +154,19 @@ def plain(text: str) -> str:
     if sections is None:
         return _TAG.sub("", text or "").strip()
     return "\n\n".join(
-        sections[k] for k in ("SUMMARY", *SECTION_ORDER) if k in sections
+        sections[k] for k in ("NOTE", *SECTION_ORDER) if k in sections
     )
 
 
-def detail_messages(sections: dict[str, str], titles: dict[str, str]) -> list[str]:
-    """One message per section (long ones split on line boundaries), titled in bold."""
-    from app.whatsapp.client import split_text
-
-    messages: list[str] = []
-    for key in SECTION_ORDER:
-        body = sections.get(key)
-        if not body:
-            continue
-        pieces = split_text(body, DETAIL_MESSAGE_CHARS)
-        pieces[0] = f"*{titles[key]}*\n{pieces[0]}"
-        messages.extend(pieces)
-    return messages
+def full_details(sections: dict[str, str], titles: dict[str, str]) -> str:
+    """Every section but the contacts (a message of their own), titled in bold."""
+    parts = [sections["NOTE"]] if "NOTE" in sections else []
+    parts += [
+        f"*{titles[k]}*\n{sections[k]}"
+        for k in SECTION_ORDER
+        if k != "CONTACTS" and k in sections
+    ]
+    return "\n\n".join(parts)
 
 
 # --- numbers must come from the sources ------------------------------------------------

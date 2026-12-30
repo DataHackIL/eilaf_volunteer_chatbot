@@ -121,7 +121,7 @@ def test_a_question_is_answered_on_the_turn_it_arrives(fake_pipeline):
     # Unconstrained, and on the default anchor: exactly what skipping every
     # question used to produce.
     assert call["facts"] is None
-    assert call["context"] == "נפגע אירוע אלימות"  # DEFAULT_CONTEXT_ANCHOR
+    assert call["context"] == conversation.DEFAULT_CONTEXT_ANCHOR
     # The opening message is kept, prepended to the question.
     assert call["query"] == "hi What am I entitled to?"
     # Language threaded into the generator as its English name.
@@ -147,7 +147,7 @@ def test_add_details_re_answers_the_same_question(fake_pipeline):
     first, second = fake_pipeline.retrieve_calls
     assert second["query"] == first["query"]  # same question…
     assert second["context"] == "תקיפה בבית"  # …new anchor
-    assert first["context"] == "נפגע אירוע אלימות"
+    assert first["context"] == conversation.DEFAULT_CONTEXT_ANCHOR
     # And the answer is re-issued, itself refinable again.
     assert _button_ids(replies[1]) == ["refine", "sources:2"]
     assert conversation._SESSIONS[wa].step is conversation.Step.QUERY
@@ -510,7 +510,7 @@ def test_flagged_flow_all_skips_default_context_and_empty_facts(
 
     call = fake_pipeline.retrieve_calls[-1]
     assert call["facts"] is None  # empty facts → None (unconstrained retrieval)
-    assert call["context"] == "נפגע אירוע אלימות"  # DEFAULT_CONTEXT_ANCHOR
+    assert call["context"] == conversation.DEFAULT_CONTEXT_ANCHOR
 
 
 def test_flagged_flow_invalid_age_reprompts_then_accepts(fake_pipeline, collect_facts):

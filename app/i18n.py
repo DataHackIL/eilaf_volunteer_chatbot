@@ -54,7 +54,8 @@ class HebrewText(Enum):
     GENERAL_INFO = "זהו מידע כללי ולא ייעוץ משפטי. לפני שפועלים כדאי לוודא את הפרטים מול הגוף המטפל."
     STALE_NOTE = "חלק מהמידע עודכן לאחרונה ב-{date}. זכויות משתנות, ולכן כדאי לוודא שהוא עדיין תקף."
     CLARIFY_PROMPT = (
-        "כדי לדייק את התשובה: מה קרה? אפשר ללחוץ על אחד הכפתורים, או לכתוב במילים שלכם."
+        "כדי לדייק את התשובה: מה קרה? אפשר ללחוץ על אחד הכפתורים, או לכתוב במילים שלכם. "
+        "אם הייתם עדים לאירוע או שאתם שואלים עבור מישהו אחר, כתבו לנו את זה."
     )
     CLARIFY_VIOLENCE = "אלימות או תקיפה"
     CLARIFY_ACCIDENT = "תאונה או פציעה"
@@ -173,7 +174,10 @@ class ArabicText(Enum):
     FEEDBACK_THANKS = "شكرًا! هيك منتحسّن."
     GENERAL_INFO = "هذه معلومات عامة وليست استشارة قانونية. قبل التصرف تأكدوا من التفاصيل لدى الجهة المختصة."
     STALE_NOTE = "جزء من المعلومات حُدّث آخر مرة في {date}. الحقوق بتتغير، فمن الأفضل تتأكدوا إنها لسا سارية."
-    CLARIFY_PROMPT = "لأعطيكم جواب أدق: شو صار؟ فيكم تضغطوا على زر، أو تكتبوا بكلماتكم."
+    CLARIFY_PROMPT = (
+        "لأعطيكم جواب أدق: شو صار؟ فيكم تضغطوا على زر، أو تكتبوا بكلماتكم. "
+        "إذا كنتوا شهود على اللي صار أو عم تسألوا عن حدا تاني، اكتبولنا هالشي."
+    )
     CLARIFY_VIOLENCE = "عنف أو اعتداء"
     CLARIFY_ACCIDENT = "حادث أو إصابة"
     CLARIFY_HOSTILE = "عمل عدائي"
@@ -288,7 +292,10 @@ class EnglishText(Enum):
     FEEDBACK_THANKS = "Thank you! That helps us improve."
     GENERAL_INFO = "This is general information, not legal advice. Before acting, confirm the details with the body in charge."
     STALE_NOTE = "Some of this information was last updated in {date}. Rights change, so check that it still applies."
-    CLARIFY_PROMPT = "To give you a more precise answer: what happened? Tap a button, or write it in your own words."
+    CLARIFY_PROMPT = (
+        "To give you a more precise answer: what happened? Tap a button, or write it in your own words. "
+        "If you witnessed it, or are asking for someone else, tell us that."
+    )
     CLARIFY_VIOLENCE = "Violence or assault"
     CLARIFY_ACCIDENT = "Accident or injury"
     CLARIFY_HOSTILE = "Terror/hostile act"

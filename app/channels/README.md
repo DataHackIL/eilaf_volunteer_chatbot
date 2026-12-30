@@ -209,7 +209,8 @@ records a review; `--fail` exits 1 if anything needs attention.
 
 **Clarifying question.** A first question made only of generic words ("what are my rights?")
 gets one question with three buttons (violence, accident, hostile act) or free text; the
-answer sharpens retrieval. Off with `EILAF_CLARIFY=0`, and skipped when COLLECT_FACTS is on.
+answer sharpens retrieval. A button names the event only; the model is told the person's part
+in it (hurt, witness, asking for someone else) is unknown. Off with `EILAF_CLARIFY=0`, and skipped when COLLECT_FACTS is on.
 
 **Trust.** Every answer ends with "general information, not legal advice" and the support
 contact. Ids, cards, IBANs, phones, emails and names introduced with "my name is" are

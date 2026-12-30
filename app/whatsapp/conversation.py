@@ -102,12 +102,17 @@ _NEXT_PREFIX = "next:"
 _MORE_PREFIX = "more:"
 _VOTE_PREFIX = "fb:"
 _CLARIFY_PREFIX = "clarify:"
-# What each clarify button adds to retrieval: Hebrew, because the corpus is.
+# What each clarify button adds to the question and to retrieval: Hebrew, because the
+# corpus is. Each names the event, never the person's part in it: the model reads this,
+# and "נפגע ..." would tell it that a witness who tapped the button was hurt.
 _CLARIFY_ANCHORS = {
-    "violence": "נפגע עבירת אלימות או תקיפה",
-    "accident": "נפגע תאונה או פציעה",
-    "hostile": "נפגע פיגוע או פעולת איבה",
+    "violence": "אירוע אלימות או תקיפה",
+    "accident": "תאונה או פציעה",
+    "hostile": "פיגוע או פעולת איבה",
 }
+# Told to the model (not to the search) with a clarify button's answer: a button says
+# what happened, not whether it happened to the person who tapped it.
+_ROLE_UNKNOWN = "(לא נמסר אם השואל/ת נפגע/ה, היה/תה עד/ה או שואל/ת עבור אדם אחר)"
 _LANG_PREFIX = "lang:"
 _GENDER_PREFIX = "gender:"
 _REPORT_APPROVE = "report:approve"
@@ -1216,6 +1221,8 @@ def _log_grounding(
 def _with_details(session: Session) -> str:
     """The question plus the event details the person added, so the model sees what the
     retrieval was steered by (not only the search)."""
+    if session.context in _CLARIFY_ANCHORS.values():
+        return f"{session.query}\n{_ROLE_UNKNOWN}"
     if (
         session.context
         and session.context != DEFAULT_CONTEXT_ANCHOR

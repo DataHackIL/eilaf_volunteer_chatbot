@@ -34,9 +34,17 @@ log = logging.getLogger(__name__)
 # between docs — it re-centres the *query* into that region, which empirically
 # surfaces better matches. Fed as a separate query line, blended by weight (see
 # ``retrieve``), so a long user question doesn't dilute the short anchor.
-DEFAULT_CONTEXT_ANCHOR = "נפגע אירוע אלימות"
-# How much the anchor pulls the query vector, in [0, 1]: 0 ignores it, 1 discards
-# the user's question. Decoupled from text length, unlike plain concatenation.
+#
+# It names the subject, never the person asking: they may be a witness, a relative
+# or a helper, and "נפגע אירוע אלימות" pulled witnesses toward victim-only passages.
+DEFAULT_CONTEXT_ANCHOR = "זכויות וסיוע בעקבות אירוע אלימות"
+# The default anchor's own pull. Light, because it is our guess and not something the
+# user said; still above 0, because with no anchor general questions drift into
+# health- and insurance-law schedules.
+DEFAULT_ANCHOR_WEIGHT = 0.2
+# How much a context the user gave (added details, a clarify button) pulls the query
+# vector, in [0, 1]: 0 ignores it, 1 discards the user's question. Decoupled from text
+# length, unlike plain concatenation.
 DEFAULT_CONTEXT_WEIGHT = 0.4
 # Reciprocal-rank-fusion constant for merging the translated and original-language
 # rankings (see ``_fuse``). 60 is the value from the original RRF paper and the
@@ -92,6 +100,7 @@ class RAGPipeline:
         candidate_k: int = 20,
         sibling_k: int = 3,
         context_weight: float = DEFAULT_CONTEXT_WEIGHT,
+        anchor_weight: float = DEFAULT_ANCHOR_WEIGHT,
         cache_dir: str | Path | None = None,
         translator: Translator | None = None,
         translation_cache_size: int = 256,
@@ -112,6 +121,7 @@ class RAGPipeline:
         self.candidate_k = max(candidate_k, top_k)
         self.sibling_k = sibling_k
         self.context_weight = context_weight
+        self.anchor_weight = anchor_weight
         # Optional query translator. When set, a question in another language is
         # also retrieved in Hebrew (the corpus language) and the two rankings
         # are fused; see ``_match_indices``. None keeps retrieval as it was.
@@ -469,14 +479,19 @@ class RAGPipeline:
         lines are encoded and each L2-normalised (so the blend is a true
         interpolation on the unit sphere regardless of the embedder), then mixed
         ``(1 - w)·query + w·context``. The weight w — ``weight`` when given, else
-        the instance ``context_weight`` — not the two lines' relative token
+        the instance ``anchor_weight`` for the default anchor and
+        ``context_weight`` for any other context — not the two lines' relative token
         lengths, sets the anchor's pull, which is the whole point of feeding it
         separately rather than concatenating. ``_cosine`` re-norms at scoring
         time, so the blended vector needn't be unit-length here.
         """
         if not context or not context.strip():
             return self.embedder.encode_queries([query])[0]
-        w = self.context_weight if weight is None else weight
+        if weight is None:
+            is_default = context == DEFAULT_CONTEXT_ANCHOR
+            w = self.anchor_weight if is_default else self.context_weight
+        else:
+            w = weight
         vecs = self.embedder.encode_queries([query, context]).astype(np.float64)
         vecs /= np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-8
         query_vec, context_vec = vecs

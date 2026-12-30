@@ -1,5 +1,5 @@
-"""The reading flow: layers, the next-step button, the helped / didn't-help vote, and an
-opening message that is already a question."""
+"""The buttons under an answer, the helped / didn't-help vote (still accepted from answers
+sent earlier), and an opening message that is already a question."""
 
 from __future__ import annotations
 
@@ -45,53 +45,19 @@ def _votes():
     )
 
 
-# --- layers -------------------------------------------------------------------------
+# --- buttons ------------------------------------------------------------------------
 
 
-def test_next_step_sends_only_the_how_to_section_then_asks_for_a_rating(monkeypatch):
-    _answered(monkeypatch)
-    replies = conversation.handle_message("u1", button_id="next:1")
-    assert [r.body.split("\n")[0] for r in replies] == ["*איך מגישים*"]
-    assert "ממלאים טופס" in replies[0].body and "קצבה" not in replies[0].body
-    assert _ids(replies[-1]) == ["fb:1:up", "fb:1:down", "more:1"]
-
-
-def test_more_offers_add_details_and_sources(monkeypatch):
-    _answered(monkeypatch)
-    assert _ids(conversation.handle_message("u1", button_id="more:1")[0]) == [
-        "refine",
-        "sources:1",
-    ]
-    assert _ids(conversation.handle_message("u1", button_id="more:99")[0]) == ["refine"]
-
-
-def test_an_answer_without_a_how_to_section_has_no_next_button(monkeypatch):
-    _tagged(monkeypatch, "[[SUMMARY]]\nסיכום\n[[CAVEATS]]\nהערה")
-    conversation.handle_message("u2", text="שלום")
-    replies = conversation.handle_message("u2", text=Q)
-    assert _ids(replies[0]) == ["details:1", "more:1"]
-    assert (
-        conversation.handle_message("u2", button_id="next:1")[0].body
-        == TEXTS[Language.HEBREW].NEXT_STEP_UNAVAILABLE.value
-    )
-
-
-def test_a_stale_next_or_garbage_button_is_harmless(monkeypatch):
+def test_a_stale_or_garbage_button_is_harmless(monkeypatch):
     _answered(monkeypatch)
     for b in ("next:77", "next:x", "more:", "fb:", "fb:x:up", "fb:1:sideways", "fb:1"):
         assert conversation.handle_message("u1", button_id=b)
 
 
-def test_every_new_button_fits_the_channel_limit_in_every_language():
+def test_every_button_under_an_answer_fits_the_channel_limit_in_every_language():
     for lang in Language:
         t = TEXTS[lang]
-        for name in (
-            "NEXT_STEP_BUTTON",
-            "MORE_BUTTON",
-            "HELPED_BUTTON",
-            "NOT_HELPED_BUTTON",
-            "DETAILS_BUTTON",
-        ):
+        for name in ("ADD_DETAILS", "SHOW_SOURCES", "REPORT_BUTTON", "RESTART_BUTTON"):
             assert len(getattr(t, name).value) <= 20, (lang, name)
 
 
@@ -131,8 +97,6 @@ def test_one_vote_per_answer_and_not_helped_offers_to_add_details(monkeypatch):
         "u1", button_id="fb:1:up"
     )  # a second tap on the same answer
     assert [v["helpful"] for v in _votes()] == [False]
-    # Having voted, the next reading no longer asks again.
-    assert _ids(conversation.handle_message("u1", button_id="next:1")[-1]) == ["more:1"]
 
 
 def test_a_vote_on_an_answer_the_bot_no_longer_holds_is_thanked_and_not_stored(
@@ -159,10 +123,10 @@ def test_votes_are_trimmed_by_retention_like_the_other_feedback(monkeypatch, tmp
 def test_a_first_message_that_is_a_question_is_answered_at_once(monkeypatch):
     _tagged(monkeypatch)
     replies = conversation.handle_message("o1", text=Q)
-    assert len(replies) == 2
+    assert len(replies) == 4
     assert replies[0].body == TEXTS[Language.HEBREW].OPENING_NOTE.value
     assert _ids(replies[0]) == ["lang:ar", "lang:en"]
-    assert "קצבה חודשית" in replies[1].body and _ids(replies[1])[0] == "details:1"
+    assert "קצבה חודשית" in replies[1].body and _ids(replies[2])[0] == "refine"
 
 
 def test_the_opening_answer_is_in_the_language_of_the_question(monkeypatch):
@@ -172,7 +136,7 @@ def test_the_opening_answer_is_in_the_language_of_the_question(monkeypatch):
     )
     assert (
         replies[0].body == TEXTS[Language.ENGLISH].OPENING_NOTE.value
-        and len(replies) == 2
+        and len(replies) == 4
     )
 
 
@@ -215,7 +179,7 @@ def test_after_the_opening_answer_the_conversation_continues_normally(monkeypatc
     _tagged(monkeypatch)
     conversation.handle_message("o6", text=Q)
     again = conversation.handle_message("o6", text="ומה לגבי הילדים שלי")
-    assert len(again) == 1 and conversation._SESSIONS["o6"].answers == 2
+    assert len(again) == 3 and conversation._SESSIONS["o6"].answers == 2
 
 
 # --- reports and the eval set ---------------------------------------------------------

@@ -85,7 +85,7 @@ def test_a_known_number_outside_the_section_moves_to_a_card(store):
 def test_an_untagged_answer_keeps_its_contacts_in_a_section_too(store):
     offer = ct.offer(store, PASSAGES, Language.HEBREW)
     out = ct.finish("פנו ל-{{C1}}.", offer)
-    assert out.startswith('[[SUMMARY]]\nפנו ל-מנ"ע.\n[[CONTACTS]]\n*מנ"ע*')
+    assert out.startswith('[[NOTE]]\nפנו ל-מנ"ע.\n[[CONTACTS]]\n*מנ"ע*')
 
 
 def test_a_name_that_holds_its_number_is_not_used_in_running_text(tmp_path):

@@ -296,6 +296,14 @@ def test_buttons_become_numbered_options_and_numbers_map_back(client, outbox):
     assert conversation._SESSIONS[USER].step.name != "QUERY"
 
 
+def test_every_option_of_a_turn_is_in_one_list_with_its_own_number(client, outbox):
+    _ask(client, "שאלה", "SM1")
+    ids = [bid for bid, _ in twilio_channel._OFFERED[USER]]
+    assert ids[0] == "refine" and ids[-1] == "restart" and len(set(ids)) == len(ids)
+    assert sum(twilio_channel.CHOICE_HINT in body for _, body in outbox[-3:]) == 1
+    assert twilio_channel.map_input(USER, str(len(ids)), None) == (None, "restart")
+
+
 def test_a_options_own_words_also_select_it(client, outbox):
     _ask(client, "שאלה", "SM1")
     title = twilio_channel._OFFERED[USER][0][1]

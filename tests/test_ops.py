@@ -311,7 +311,7 @@ def test_a_tag_never_reaches_the_user_even_when_the_answer_is_not_usable_as_laye
     ):
         assert "[[" not in answer.plain(text)
     sections = answer.parse_sections("[[ summary ]]s [[Entitlements]]e")
-    assert sections == {"SUMMARY": "s", "ENTITLEMENTS": "e"}
+    assert sections == {"ENTITLEMENTS": "e"}  # a stray summary is dropped
 
 
 def test_the_conversation_shows_no_tag_for_an_answer_without_a_summary(monkeypatch):

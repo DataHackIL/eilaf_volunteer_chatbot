@@ -97,10 +97,7 @@ _HANDOFF = "handoff"  # under it: ask a staff member to get back (EILAF_HANDOFF=
 _HANDOFF_APPROVE = "handoff:approve"
 _HANDOFF_CANCEL = "handoff:cancel"
 _SOURCES_PREFIX = "sources:"
-_DETAILS_PREFIX = "details:"
-_NEXT_PREFIX = "next:"
-_MORE_PREFIX = "more:"
-_VOTE_PREFIX = "fb:"
+_VOTE_PREFIX = "fb:"  # no longer offered; answers sent earlier still carry it
 _CLARIFY_PREFIX = "clarify:"
 # What each clarify button adds to the question and to retrieval: Hebrew, because the
 # corpus is. Each names the event, never the person's part in it: the model reads this,
@@ -115,6 +112,8 @@ _CLARIFY_ANCHORS = {
 _ROLE_UNKNOWN = "(לא נמסר אם השואל/ת נפגע/ה, היה/תה עד/ה או שואל/ת עבור אדם אחר)"
 _LANG_PREFIX = "lang:"
 _GENDER_PREFIX = "gender:"
+_REPORT_START = "report:start"
+_RESTART = "restart"
 _REPORT_APPROVE = "report:approve"
 _REPORT_CANCEL = "report:cancel"
 
@@ -268,12 +267,8 @@ class Session:
     # latest one's. Bounded by ``_MAX_SOURCES``, oldest dropped first.
     sources: dict[int, str] = field(default_factory=dict)
     answers: int = 0
-    # Each answer's detail messages (the sections behind "Full details"), keyed like
-    # ``sources`` and bounded the same way.
-    details: dict[int, list[str]] = field(default_factory=dict)
-    # "What's my next step": the how-to section alone, per answer. And what a vote on
-    # that answer records (kept in memory only; see ``votes``), plus the answers voted on.
-    steps: dict[int, list[str]] = field(default_factory=dict)
+    # What a vote on an answer records (kept in memory only; see ``votes``), keyed like
+    # ``sources``, plus the answers voted on.
     vote_meta: dict[int, dict] = field(default_factory=dict)
     voted: set[int] = field(default_factory=set)
     # Set when this session replaced one that expired, so the welcome says so.
@@ -660,7 +655,6 @@ def _persist(session: Session) -> None:
                 "asked": session.asked,
                 "history": session.history,
                 "sources": {str(k): v for k, v in session.sources.items()},
-                "details": {str(k): v for k, v in session.details.items()},
                 "answers": session.answers,
             },
         )
@@ -685,7 +679,6 @@ def _restore(session: Session) -> bool:
         session.asked = data.get("asked", "")
         session.history = [tuple(h) for h in data.get("history", [])]
         session.sources = {int(k): v for k, v in data.get("sources", {}).items()}
-        session.details = {int(k): v for k, v in data.get("details", {}).items()}
         session.answers = int(data.get("answers", 0))
         session.last_seen = time.monotonic() - idle
         return True
@@ -750,12 +743,15 @@ def _dispatch(
     # no confirmation and no attempt to infer the intent from free text, because
     # a wrong guess either wipes a conversation nobody asked to end or adds a
     # round-trip to every user who typed the word deliberately.
-    if text and text.strip().lower() in _RESTART_KEYWORDS:
+    # The button under every answer is as deliberate as the word.
+    if button_id == _RESTART or (text and text.strip().lower() in _RESTART_KEYWORDS):
         return _restart(wa_id, session)
 
     # Reporting is handled here for the same reason, and deliberately keeps the
     # restart check ahead of it: someone who wants out mid-report gets out.
-    if text and text.strip().lower() in _REPORT_KEYWORDS:
+    if button_id == _REPORT_START or (
+        text and text.strip().lower() in _REPORT_KEYWORDS
+    ):
         return _start_report(session, text)
 
     # Language changes are handled ahead of the step dispatch: a WhatsApp button
@@ -788,12 +784,6 @@ def _dispatch(
     # "Show sources" likewise works from any step and leaves the step alone.
     if button_id and button_id.startswith(_SOURCES_PREFIX):
         return _show_sources(session, button_id[len(_SOURCES_PREFIX) :])
-    if button_id and button_id.startswith(_DETAILS_PREFIX):
-        return _show_details(session, button_id[len(_DETAILS_PREFIX) :])
-    if button_id and button_id.startswith(_NEXT_PREFIX):
-        return _show_next_steps(session, button_id[len(_NEXT_PREFIX) :])
-    if button_id and button_id.startswith(_MORE_PREFIX):
-        return _show_more(session, button_id[len(_MORE_PREFIX) :])
     if button_id and button_id.startswith(_VOTE_PREFIX):
         return _vote(session, button_id[len(_VOTE_PREFIX) :])
 
@@ -1673,35 +1663,45 @@ def _run_pipeline(session: Session) -> list[Reply]:
         ],
     }
 
-    # Someone who describes distress gets the emotional-support contact whatever the
-    # search and the model came up with. Added after the checks, so that it cannot make
-    # an answer they emptied look like an answer.
-    support_due = (
-        support_contact
-        if distress.described(f"{session.query} {session.context}")
-        else None
-    )
-    if contexts and not failed and not limited:
-        answer = contact_text.with_contact(answer, support_due, session.language)
-    sections = (
-        answer_text.parse_sections(answer)
-        if (contexts and not failed and not limited)
-        else None
-    )
-    shown = (
-        sections["SUMMARY"] if sections else answer_text.plain(answer)
-    )  # never show a stray tag
+    answered = bool(contexts) and not failed and not limited
+    # Every reply says whom to contact: what the model picked from the offer, or else the
+    # emotional-support line, which someone who describes distress gets in any case.
+    # Added after the checks, so it cannot make an answer they emptied look like one.
+    distressed = distress.described(f"{session.query} {session.context}")
+    if answered:
+        sections = answer_text.parse_sections(answer)
+        if distressed or "CONTACTS" not in (sections or {}):
+            answer = contact_text.with_contact(answer, support_contact, session.language)
+            sections = answer_text.parse_sections(answer)
+        contacts_body = (sections or {}).get("CONTACTS", "")
+    else:
+        sections = None
+        contacts_body = (
+            contact_text.card(support_contact, session.language)
+            if support_contact
+            else ""
+        )
+    if sections:
+        titles = {
+            "ENTITLEMENTS": t.SECTION_ENTITLEMENTS.value,
+            "HOW_TO_CLAIM": t.SECTION_HOW_TO_CLAIM.value,
+            "CAVEATS": t.SECTION_CAVEATS.value,
+        }
+        # Contacts and nothing else: the rest was never written, or was removed.
+        shown = answer_text.full_details(sections, titles) or (
+            t.NOT_VERIFIED.value if ungrounded else t.NO_INFO.value
+        )
+    else:
+        shown = answer_text.plain(answer)  # never show a stray tag
     # "Answer:" heads an answer. An apology, a "could not verify" or "no information" is not
     # one, and reading "Answer: something went wrong" is odd.
-    answered = bool(contexts) and not failed and not limited
     body = (
         f"{t.ANSWER.value}:\n{shown or t.NO_ANSWER.value}"
         if answered
         else (shown or t.NO_ANSWER.value)
     )
-    if answered and support_due:
-        # Contact details stay in the contacts section; this only says where they are.
-        body += "\n\n" + t.EMOTIONAL_SUPPORT.value.format(button=t.DETAILS_BUTTON.value)
+    if distressed and support_contact:
+        body += f"\n\n{t.EMOTIONAL_SUPPORT.value}"
     if (failed or not contexts) and _support(session.language):
         body += f"\n\n{_support(session.language)}"
     elif contexts and not failed and not limited:
@@ -1719,11 +1719,10 @@ def _run_pipeline(session: Session) -> list[Reply]:
         )
         del session.history[:-_HISTORY_KEEP]
 
-    # Layers: the summary now, the rest on request. Sources stay behind a button
-    # too: a citation list under every answer buries the answer itself.
+    # Sources stay behind a button: a citation list under every answer buries the answer
+    # itself. Everything else is already in the reply.
     session.answers += 1
     n = session.answers
-    buttons: list[tuple[str, str]] = []
     session.vote_meta[n] = {
         "lang": session.language.value,
         "sources": [(d.id or d.source or "") for d in contexts][:40],
@@ -1738,34 +1737,10 @@ def _run_pipeline(session: Session) -> list[Reply]:
     if sources:
         session.sources[n] = sources
         session.sources.pop(n - _MAX_SOURCES, None)
-    layers: list[tuple[str, str]] = []
-    if sections:
-        titles = {
-            "ENTITLEMENTS": t.SECTION_ENTITLEMENTS.value,
-            "HOW_TO_CLAIM": t.SECTION_HOW_TO_CLAIM.value,
-            "CONTACTS": t.SECTION_CONTACTS.value,
-            "CAVEATS": t.SECTION_CAVEATS.value,
-        }
-        detail = answer_text.detail_messages(sections, titles)
-        if detail:
-            session.details[n] = detail
-            session.details.pop(n - _MAX_SOURCES, None)
-            layers.append((f"{_DETAILS_PREFIX}{n}", t.DETAILS_BUTTON.value))
-        if sections.get("HOW_TO_CLAIM"):
-            session.steps[n] = answer_text.detail_messages(
-                {"HOW_TO_CLAIM": sections["HOW_TO_CLAIM"]}, titles
-            )
-            session.steps.pop(n - _MAX_SOURCES, None)
-            layers.append((f"{_NEXT_PREFIX}{n}", t.NEXT_STEP_BUTTON.value))
-    if layers:
-        # Meta allows three buttons: the layers the answer has, then everything else
-        # (add details, sources) one tap further. Rating comes at the end of the
-        # reading (after the details or the steps), not in front of it.
-        buttons = layers + [(f"{_MORE_PREFIX}{n}", t.MORE_BUTTON.value)]
-    else:
-        buttons.append((_REFINE, t.ADD_DETAILS.value))
-        if sources:
-            buttons.append((f"{_SOURCES_PREFIX}{n}", t.SHOW_SOURCES.value))
+    buttons = [(_REFINE, t.ADD_DETAILS.value)]
+    if sources:
+        buttons.append((f"{_SOURCES_PREFIX}{n}", t.SHOW_SOURCES.value))
+    buttons.append((_REPORT_START, t.REPORT_BUTTON.value))
 
     # Keep the language, clear the rest, and go back to accepting a question.
     # ``query`` deliberately survives: "Add details" re-answers *this* question.
@@ -1773,72 +1748,18 @@ def _run_pipeline(session: Session) -> list[Reply]:
     session.step = Step.QUERY
     session.context = DEFAULT_CONTEXT_ANCHOR
     session.facts = {}
-    if sections:
-        # One message: the summary with the choices under it.
-        return [Reply(body, buttons=buttons)]
-    replies = [Reply(body)]
-    if support_due and not answered:
-        # No answer means no contacts section to hold it: send the section on its own.
-        support_card = contact_text.card(support_due, session.language)
-        replies.append(Reply(f"*{t.SECTION_CONTACTS.value}*\n{support_card}"))
-    return [*replies, Reply(t.ASK_ANOTHER.value, buttons=buttons)]
-
-
-def _after_reading(session: Session, key: str) -> list[tuple[str, str]]:
-    """The buttons under the last message of a layer: rate it (once), or more options."""
-    t = TEXTS[session.language]
-    buttons: list[tuple[str, str]] = []
-    if (
-        key.isdecimal()
-        and int(key) in session.vote_meta
-        and int(key) not in session.voted
-    ):
-        buttons += [
-            (f"{_VOTE_PREFIX}{key}:up", t.HELPED_BUTTON.value),
-            (f"{_VOTE_PREFIX}{key}:down", t.NOT_HELPED_BUTTON.value),
-        ]
-    return buttons + [(f"{_MORE_PREFIX}{key}", t.MORE_BUTTON.value)]
-
-
-def _layer(
-    session: Session, messages: list[str] | None, key: str, unavailable: str
-) -> list[Reply]:
-    if not messages:
-        return [Reply(unavailable)]
-    replies = [Reply(m) for m in messages]
-    replies[-1] = Reply(messages[-1], buttons=_after_reading(session, key))
-    return replies
-
-
-def _show_details(session: Session, key: str) -> list[Reply]:
-    """The sections behind "Full details", one message each; choices on the last."""
-    t = TEXTS[session.language]
-    return _layer(
-        session,
-        session.details.get(int(key)) if key.isdecimal() else None,
-        key,
-        t.DETAILS_UNAVAILABLE.value,
+    # The full details, then whom to contact with the choices about this answer. WhatsApp
+    # takes three buttons per message, so starting over closes the reply on its own.
+    last = (
+        f"*{t.SECTION_CONTACTS.value}*\n{contacts_body}"
+        if contacts_body
+        else t.ASK_ANOTHER.value
     )
-
-
-def _show_next_steps(session: Session, key: str) -> list[Reply]:
-    """Just the how-to-claim section: what to do, in order."""
-    t = TEXTS[session.language]
-    return _layer(
-        session,
-        session.steps.get(int(key)) if key.isdecimal() else None,
-        key,
-        t.NEXT_STEP_UNAVAILABLE.value,
-    )
-
-
-def _show_more(session: Session, key: str) -> list[Reply]:
-    """The less-used choices: add details, show sources."""
-    t = TEXTS[session.language]
-    buttons = [(_REFINE, t.ADD_DETAILS.value)]
-    if key.isdecimal() and int(key) in session.sources:
-        buttons.append((f"{_SOURCES_PREFIX}{key}", t.SHOW_SOURCES.value))
-    return [Reply(t.MORE_PROMPT.value, buttons=buttons)]
+    return [
+        Reply(body),
+        Reply(last, buttons=buttons),
+        Reply(t.NEXT_PROMPT.value, buttons=[(_RESTART, t.RESTART_BUTTON.value)]),
+    ]
 
 
 def _vote(session: Session, rest: str) -> list[Reply]:
@@ -1867,7 +1788,13 @@ def _show_sources(session: Session, key: str) -> list[Reply]:
     sources = session.sources.get(int(key)) if key.isdecimal() else None
     if sources is None:
         return [Reply(t.SOURCES_UNAVAILABLE.value)]
-    return [Reply(f"{t.SOURCES.value}:\n{sources}")]
+    # The other choices again: the web page retires earlier buttons once one is tapped.
+    buttons = [
+        (_REFINE, t.ADD_DETAILS.value),
+        (_REPORT_START, t.REPORT_BUTTON.value),
+        (_RESTART, t.RESTART_BUTTON.value),
+    ]
+    return [Reply(f"{t.SOURCES.value}:\n{sources}", buttons=buttons)]
 
 
 def _format_sources(contexts: Sequence) -> str:

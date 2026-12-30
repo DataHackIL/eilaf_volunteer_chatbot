@@ -42,18 +42,9 @@ class Language(Enum):
 
 class HebrewText(Enum):
     QUOTA_REACHED = "הגענו למכסת השימוש של היום. אפשר לנסות שוב מחר."
-    DETAILS_BUTTON = "פירוט מלא"
-    DETAILS_UNAVAILABLE = "הפירוט של התשובה הזו כבר אינו זמין. אפשר לשאול שוב."
-    NEXT_STEP_BUTTON = "מה הצעד הבא?"
-    NEXT_STEP_UNAVAILABLE = "הצעדים של התשובה הזו כבר אינם זמינים. אפשר לשאול שוב."
-    MORE_BUTTON = "עוד אפשרויות"
-    MORE_PROMPT = "מה תרצו לעשות?"
-    HELPED_BUTTON = "עזר לי"
-    NOT_HELPED_BUTTON = "לא עזר"
     FEEDBACK_THANKS = "תודה! זה עוזר לנו לשפר."
     GENERAL_INFO = "זהו מידע כללי ולא ייעוץ משפטי. לפני שפועלים כדאי לוודא את הפרטים מול הגוף המטפל."
-    EMOTIONAL_SUPPORT = 'אם קשה לכם עכשיו, אפשר לדבר עם מישהו. פרטי הקשר נמצאים תחת הכפתור "{button}".'
-    CONTACTS_BELOW = 'פרטי הקשר המתאימים נמצאים בפירוט המלא.'
+    EMOTIONAL_SUPPORT = "אם קשה לכם עכשיו, אפשר לדבר עם מישהו. פרטי הקשר בהודעה הבאה."
     CONTACT_GENERIC = 'הגוף שמופיע בפרטי הקשר'
     STALE_NOTE = "חלק מהמידע עודכן לאחרונה ב-{date}. זכויות משתנות, ולכן כדאי לוודא שהוא עדיין תקף."
     CLARIFY_PROMPT = (
@@ -105,6 +96,7 @@ class HebrewText(Enum):
     HELP_NONE = "פרטי הקשר לעזרה מאדם עדיין לא הוגדרו בשירות הזה. אם מדובר בחירום, פנו למוקד החירום המקומי."
     ADD_DETAILS = "הוספת פרטים"
     SHOW_SOURCES = "הצגת מקורות"
+    REPORT_BUTTON = "דיווח על השיחה"
     SOURCES_UNAVAILABLE = "המקורות של התשובה הזו כבר אינם זמינים."
     EXPAND_PROMPT = (
         "כמה מילים על מה שקרה, ואחזור לתשובה מדויקת יותר. (או כתבו שאלה אחרת.)"
@@ -113,6 +105,8 @@ class HebrewText(Enum):
     WELCOME = "שלום! אני הצ'אטבוט של אילאף, ואפשר לשאול אותי על זכויות וסיוע לנפגעי אירועי אלימות."
     WELCOME_BACK = "ברוכים השבים"
     CHANGE_LANGUAGE = 'לשינוי שפה: לחצו על אחד הכפתורים, או כתבו "שפה" בכל שלב.'
+    RESTART_BUTTON = "התחלה מחדש"
+    NEXT_PROMPT = "יש שאלה נוספת? פשוט כתבו אותה. לנושא אחר אפשר להתחיל מחדש."
     RESTART_DONE = "התחלנו מחדש."
     RESTART_HINT = 'לאיפוס השיחה בכל שלב: כתבו "התחל מחדש".'
     # Reporting a conversation (saved only after an explicit approval).
@@ -166,18 +160,9 @@ class HebrewText(Enum):
 class ArabicText(Enum):
     # Levantine (Palestinian) colloquial Arabic.
     QUOTA_REACHED = "وصلنا لحصة الاستخدام لليوم. جرّبوا مرة تانية بكرا."
-    DETAILS_BUTTON = "تفاصيل كاملة"
-    DETAILS_UNAVAILABLE = "تفاصيل هالجواب ما عادت متوفرة. فيكم تسألوا من جديد."
-    NEXT_STEP_BUTTON = "شو الخطوة الجاية؟"
-    NEXT_STEP_UNAVAILABLE = "خطوات هالجواب ما عادت متوفرة. فيكم تسألوا من جديد."
-    MORE_BUTTON = "خيارات أخرى"
-    MORE_PROMPT = "شو بدكم تعملوا؟"
-    HELPED_BUTTON = "ساعدني"
-    NOT_HELPED_BUTTON = "ما ساعد"
     FEEDBACK_THANKS = "شكرًا! هيك منتحسّن."
     GENERAL_INFO = "هذه معلومات عامة وليست استشارة قانونية. قبل التصرف تأكدوا من التفاصيل لدى الجهة المختصة."
-    EMOTIONAL_SUPPORT = 'إذا الوضع صعب عليكم هلق، فيكم تحكوا مع حدا. تفاصيل التواصل موجودة تحت الزر "{button}".'
-    CONTACTS_BELOW = 'تفاصيل التواصل المناسبة موجودة بالتفاصيل الكاملة.'
+    EMOTIONAL_SUPPORT = "إذا الوضع صعب عليكم هلق، فيكم تحكوا مع حدا. تفاصيل التواصل بالرسالة الجاي."
     CONTACT_GENERIC = 'الجهة المذكورة بتفاصيل التواصل'
     STALE_NOTE = "جزء من المعلومات حُدّث آخر مرة في {date}. الحقوق بتتغير، فمن الأفضل تتأكدوا إنها لسا سارية."
     CLARIFY_PROMPT = (
@@ -225,12 +210,15 @@ class ArabicText(Enum):
     HELP_NONE = "تفاصيل التواصل للحصول على مساعدة من شخص لم تُحدَّد بعد في هذه الخدمة. في حالة طوارئ، توجهوا إلى مركز الطوارئ المحلي."
     ADD_DETAILS = "إضافة تفاصيل"
     SHOW_SOURCES = "عرض المصادر"
+    REPORT_BUTTON = "تبليغ عن المحادثة"
     SOURCES_UNAVAILABLE = "مصادر هالجواب ما عادت متوفرة."
     EXPAND_PROMPT = "احكوا بكلمتين شو صار، ورجّع جواب أدقّ. (أو اكتبوا سؤال تاني.)"
     INVALID_AGE = "لطفاً دخّلوا عمر صحيح (رقم)، أو اضغطوا تخطّي."
     WELCOME = "مرحبا! أنا الشات بوت تبع إيلاف، وفيكم تسألوني عن الحقوق والمساعدة لمتضرري حوادث العنف."
     WELCOME_BACK = "أهلا فيكم"
     CHANGE_LANGUAGE = 'لتغيير اللغة: اضغطوا على أحد الأزرار، أو اكتبوا "لغة" بأي وقت.'
+    RESTART_BUTTON = "البدء من جديد"
+    NEXT_PROMPT = "عندكم سؤال تاني؟ اكتبوه. ولموضوع تاني فيكم تبدأوا من جديد."
     RESTART_DONE = "بدأنا من جديد."
     RESTART_HINT = 'لإعادة المحادثة في أي وقت: اكتبوا "من البداية".'
     # Reporting a conversation (saved only after an explicit approval).
@@ -283,22 +271,9 @@ class ArabicText(Enum):
 
 class EnglishText(Enum):
     QUOTA_REACHED = "We have reached today's usage limit. Please try again tomorrow."
-    DETAILS_BUTTON = "Full details"
-    DETAILS_UNAVAILABLE = (
-        "The details of that answer are no longer available. You can ask again."
-    )
-    NEXT_STEP_BUTTON = "What's my next step?"
-    NEXT_STEP_UNAVAILABLE = (
-        "The steps for that answer are no longer available. You can ask again."
-    )
-    MORE_BUTTON = "More options"
-    MORE_PROMPT = "What would you like to do?"
-    HELPED_BUTTON = "Helped me"
-    NOT_HELPED_BUTTON = "Didn't help"
     FEEDBACK_THANKS = "Thank you! That helps us improve."
     GENERAL_INFO = "This is general information, not legal advice. Before acting, confirm the details with the body in charge."
-    EMOTIONAL_SUPPORT = 'If things are hard right now, you can talk to someone. The contact details are under the "{button}" button.'
-    CONTACTS_BELOW = 'The relevant contact details are in the full details.'
+    EMOTIONAL_SUPPORT = "If things are hard right now, you can talk to someone. The contact details are in the next message."
     CONTACT_GENERIC = 'the service listed in the contact details'
     STALE_NOTE = "Some of this information was last updated in {date}. Rights change, so check that it still applies."
     CLARIFY_PROMPT = (
@@ -346,6 +321,7 @@ class EnglishText(Enum):
     HELP_NONE = "The contact details for help from a person have not been set up in this service yet. In an emergency, contact your local emergency line."
     ADD_DETAILS = "Add details"
     SHOW_SOURCES = "Show sources"
+    REPORT_BUTTON = "Report conversation"
     SOURCES_UNAVAILABLE = "The sources for that answer are no longer available."
     EXPAND_PROMPT = "A few words about what happened, and I'll give a more precise answer. (Or type a different question.)"
     INVALID_AGE = "Please enter a valid age (a number), or tap Skip."
@@ -354,6 +330,8 @@ class EnglishText(Enum):
     CHANGE_LANGUAGE = (
         'To change language: tap one of the buttons, or type "language" at any point.'
     )
+    RESTART_BUTTON = "Start over"
+    NEXT_PROMPT = "Another question? Just type it. For a different matter, you can start over."
     RESTART_DONE = "Started fresh."
     RESTART_HINT = 'To restart the conversation at any point, type "restart".'
     # Reporting a conversation (saved only after an explicit approval).

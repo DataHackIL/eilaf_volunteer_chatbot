@@ -388,10 +388,9 @@ def test_numbers_are_masked_in_messages_and_tracebacks():
     assert "972501112233" not in out and "[number]" in out and "Traceback" in out
 
 
-# --- layered answers ----------------------------------------------------------------------
+# --- sectioned answers --------------------------------------------------------------------
 
 TAGGED = (
-    "[[SUMMARY]]\nאני מצטער על מה שעברתם. מגיעה לכם קצבה חודשית. פנו לביטוח הלאומי. [1]\n"
     "[[ENTITLEMENTS]]\n• קצבה חודשית [2]\n• מענק חד פעמי\n"
     "[[HOW_TO_CLAIM]]\n1. ממלאים טופס\n2. מצרפים אישורים\n"
     "[[CAVEATS]]\nהזכאות תלויה בנסיבות.\n"
@@ -422,84 +421,93 @@ def test_parse_sections_and_fallbacks():
     from app.whatsapp import answer as a
 
     s = a.parse_sections(TAGGED)
-    assert list(s) == ["SUMMARY", "ENTITLEMENTS", "HOW_TO_CLAIM", "CAVEATS"]
+    assert list(s) == ["ENTITLEMENTS", "HOW_TO_CLAIM", "CAVEATS"]
     assert a.parse_sections("תשובה רגילה בלי תגים") is None
-    assert a.parse_sections("[[ENTITLEMENTS]]\nx") is None  # no summary → not usable
-    assert a.parse_sections("[[SUMMARY]]\n\n[[CONTACTS]]\nx") is None  # empty summary
+    assert a.parse_sections("[[NOTE]]\n") is None  # a tag with nothing under it
+    assert a.parse_sections("[[NOTE]]\nאין מידע") == {"NOTE": "אין מידע"}
     assert "[[" not in a.plain(TAGGED) and "קצבה חודשית" in a.plain(TAGGED)
     assert a.plain("טקסט רגיל") == "טקסט רגיל"
 
 
-def test_the_first_message_is_the_summary_with_the_layers_and_more(monkeypatch):
+@pytest.mark.parametrize("tag", ["NOTE", "SUMMARY"])
+def test_not_enough_information_never_stands_above_real_information(monkeypatch, tag):
+    _tagged(monkeypatch, f"[[{tag}]]\nמצטער, אין מספיק מידע.\n" + TAGGED)
+    conversation.reset("d0")
+    conversation.handle_message("d0", text="שלום")
+    replies = conversation.handle_message("d0", text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    assert "אין מספיק מידע" not in "".join(r.body for r in replies)
+    assert "קצבה חודשית" in replies[0].body
+    assert "אין מספיק מידע" not in conversation._SESSIONS["d0"].history[0][1]
+
+
+def test_the_reply_holds_every_section_at_once_with_the_choices_last(monkeypatch):
     _tagged(monkeypatch)
     conversation.reset("d1")
     conversation.handle_message("d1", text="שלום")
     replies = conversation.handle_message("d1", text="מה מגיע לי אחרי פציעה קשה בעבודה")
-    assert len(replies) == 1
+    assert len(replies) == 3 and not replies[0].buttons
+    assert _ids(replies[2]) == ["restart"]
     body = replies[0].body
-    assert "מגיעה לכם קצבה חודשית" in body and "[[" not in body and "[1]" not in body
-    assert "מענק חד פעמי" not in body  # the details wait behind the button
-    assert _ids(replies[0]) == ["details:1", "next:1", "more:1"]
-    assert all(len(t) <= 20 for _b, t in replies[0].buttons)
+    assert "[[" not in body and "[2]" not in body
+    titles = ["*מה מגיע לכם*", "*איך מגישים*", "*חשוב לדעת*"]
+    assert [ln for ln in body.split("\n") if ln in titles] == titles
+    assert "מענק חד פעמי" in body and "ממלאים טופס" in body
+    assert _ids(replies[1]) == ["refine", "sources:1", "report:start"]
 
 
-def test_tapping_full_details_sends_one_message_per_section(monkeypatch):
-    _tagged(monkeypatch)
-    conversation.reset("d2")
-    conversation.handle_message("d2", text="שלום")
-    conversation.handle_message("d2", text="מה מגיע לי אחרי פציעה קשה בעבודה")
-    replies = conversation.handle_message("d2", button_id="details:1")
-    bodies = [r.body for r in replies]
-    assert [b.split("\n")[0] for b in bodies] == [
-        "*מה מגיע לכם*",
-        "*איך מגישים*",
-        "*חשוב לדעת*",
-    ]
-    assert "[2]" not in "".join(bodies)
-    assert _ids(replies[-1]) == ["fb:1:up", "fb:1:down", "more:1"] and all(
-        not r.buttons for r in replies[:-1]
-    )
-
-
-def test_long_sections_split_on_lines_and_never_exceed_the_limit(monkeypatch):
-    monkeypatch.setattr(
-        config, "GROUND_NUMBERS", False
-    )  # the item numbers are filler, not figures
-    items = "\n".join(f"• סעיף מספר {i} עם הסבר קצר על הזכאות" for i in range(80))
-    _tagged(monkeypatch, f"[[SUMMARY]]\nתקציר\n[[ENTITLEMENTS]]\n{items}")
-    conversation.reset("d3")
-    conversation.handle_message("d3", text="שלום")
-    conversation.handle_message("d3", text="מה מגיע לי אחרי פציעה קשה בעבודה")
-    bodies = [r.body for r in conversation.handle_message("d3", button_id="details:1")]
-    assert len(bodies) > 1 and all(len(b) <= 920 for b in bodies)
-    assert all(
-        b.rstrip().split("\n")[-1].startswith("•") for b in bodies
-    )  # cut between items
-
-
-def test_summary_only_answer_has_no_details_button(monkeypatch):
-    _tagged(monkeypatch, "[[SUMMARY]]\nלא מצאתי מידע על כך במקורות.")
+def test_a_note_is_shown_when_there_is_nothing_else(monkeypatch):
+    _tagged(monkeypatch, "[[NOTE]]\nלא מצאתי מידע על כך במקורות.")
     conversation.reset("d4")
     conversation.handle_message("d4", text="שלום")
     replies = conversation.handle_message("d4", text="שאלה על משהו שאין עליו מידע")
-    assert _ids(replies[0]) == ["refine", "sources:1"]
+    assert "לא מצאתי מידע על כך במקורות." in replies[0].body
+    assert _ids(replies[1]) == ["refine", "sources:1", "report:start"]
 
 
-def test_an_untagged_answer_keeps_the_old_layout(monkeypatch):
+def test_an_untagged_answer_is_shown_as_it_is(monkeypatch):
     _tagged(monkeypatch, "תשובה רגילה ללא מבנה")
     conversation.reset("d5")
     conversation.handle_message("d5", text="שלום")
     replies = conversation.handle_message("d5", text="מה מגיע לי אחרי פציעה קשה בעבודה")
-    assert len(replies) == 2 and "תשובה רגילה ללא מבנה" in replies[0].body
-    assert _ids(replies[1]) == ["refine", "sources:1"]
+    assert len(replies) == 3 and "תשובה רגילה ללא מבנה" in replies[0].body
 
 
-def test_details_of_a_forgotten_answer_say_so(monkeypatch):
+def test_a_tap_on_a_button_from_the_old_layout_is_harmless(monkeypatch):
     _tagged(monkeypatch)
     conversation.reset("d6")
     conversation.handle_message("d6", text="שלום")
-    replies = conversation.handle_message("d6", button_id="details:9")
-    assert "אינו זמין" in replies[0].body
+    conversation.handle_message("d6", text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    for old in ("details:1", "next:1", "more:1"):
+        assert conversation.handle_message("d6", button_id=old)[0].body.strip()
+
+
+def test_the_start_over_button_clears_the_conversation_and_keeps_the_language(monkeypatch):
+    _tagged(monkeypatch)
+    conversation.reset("d9")
+    conversation.handle_message("d9", text="hello")
+    conversation.handle_message("d9", text="What am I entitled to after a serious injury")
+    replies = conversation.handle_message("d9", button_id="restart")
+    assert "Started fresh." in replies[0].body
+    session = conversation._SESSIONS["d9"]
+    assert session.history == [] and session.query == ""
+
+
+def test_the_sources_message_repeats_the_other_choices(monkeypatch):
+    _tagged(monkeypatch)
+    conversation.reset("d10")
+    conversation.handle_message("d10", text="שלום")
+    conversation.handle_message("d10", text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    (reply,) = conversation.handle_message("d10", button_id="sources:1")
+    assert _ids(reply) == ["refine", "report:start", "restart"]
+
+
+def test_the_report_button_starts_the_same_consent_as_the_word(monkeypatch):
+    _tagged(monkeypatch)
+    conversation.reset("d8")
+    conversation.handle_message("d8", text="שלום")
+    conversation.handle_message("d8", text="מה מגיע לי אחרי פציעה קשה בעבודה")
+    replies = conversation.handle_message("d8", button_id="report:start")
+    assert _ids(replies[0]) == ["report:approve", "report:cancel"]
 
 
 def test_followup_history_holds_the_plain_answer_not_the_tags(monkeypatch):
@@ -516,4 +524,5 @@ def test_the_prompt_asks_for_the_tagged_format():
     from chatbot.rag.generator._prompt import build_system
 
     prompt = build_system("Hebrew")
-    assert "[[SUMMARY]]" in prompt and all(f"[[{k}]]" in prompt for k in SECTION_ORDER)
+    assert "[[SUMMARY]]" not in prompt and "[[NOTE]]" in prompt
+    assert all(f"[[{k}]]" in prompt for k in SECTION_ORDER)

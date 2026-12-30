@@ -204,7 +204,7 @@ def _process(sender: str, text: str | None, button_id: str | None) -> None:
             config.SLOW_NOTICE_SECONDS,
         ):
             replies = handle_message(sender, text, button_id)
-        for reply in replies:
+        for reply in one_list(replies):
             _send(sender, reply)
     except Exception:  # noqa: BLE001 — background task: log, don't crash the worker
         logger.exception("failed handling message from %s", who(sender))
@@ -215,6 +215,20 @@ def _process(sender: str, text: str | None, button_id: str | None) -> None:
 
 
 # --- outbound -----------------------------------------------------------------
+
+
+def one_list(replies: Sequence[Reply]) -> list[Reply]:
+    """A turn's replies with all their options under the last one.
+
+    The options are numbered text here, and only the last list offered can be answered
+    by number: two lists in one turn would make "1" mean two things.
+    """
+    options = [option for reply in replies for option in reply.buttons or []]
+    if not options:
+        return list(replies)
+    return [Reply(r.body) for r in replies[:-1]] + [
+        Reply(replies[-1].body, buttons=options)
+    ]
 
 
 def render(reply: Reply) -> str:

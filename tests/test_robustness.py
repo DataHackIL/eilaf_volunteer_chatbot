@@ -308,9 +308,9 @@ def test_a_twilio_flood_is_dropped_without_replies(client, pipe, monkeypatch):
             },
         )
         assert res.status_code == 200  # always acknowledged, so Twilio does not retry
-    # Two messages got through (the welcome, then an answer and its follow-up =
-    # three sends); the other two were dropped and cost nothing.
-    assert len(sent) == 3
+    # Two messages got through (the welcome, then an answer, its choices and
+    # the closing line = four sends); the other two were dropped and cost nothing.
+    assert len(sent) == 4
 
 
 # --- the report flow, end to end through the browser channel -------------------
